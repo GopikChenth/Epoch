@@ -106,7 +106,7 @@ class HabitCard extends StatelessWidget {
         onTap: onToggle,
         onLongPress: onEdit,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 12, 15, 9),
+          padding: const EdgeInsets.fromLTRB(4, 12, 16, 8),
           child: Column(
             children: [
               Row(
@@ -199,7 +199,7 @@ class HabitCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 15),
+              const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: _HabitCalendar(

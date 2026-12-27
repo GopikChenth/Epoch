@@ -821,6 +821,17 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $TasksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _reminderMinutesMeta = const VerificationMeta(
+    'reminderMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> reminderMinutes = GeneratedColumn<int>(
+    'reminder_minutes',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _idMeta = const VerificationMeta('id');
   @override
   late final GeneratedColumn<int> id = GeneratedColumn<int>(
@@ -866,7 +877,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     defaultValue: const Constant(false),
   );
   @override
-  List<GeneratedColumn> get $columns => [id, title, day, done];
+  List<GeneratedColumn> get $columns => [reminderMinutes, id, title, day, done];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -879,6 +890,15 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('reminder_minutes')) {
+      context.handle(
+        _reminderMinutesMeta,
+        reminderMinutes.isAcceptableOrUnknown(
+          data['reminder_minutes']!,
+          _reminderMinutesMeta,
+        ),
+      );
+    }
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     }
@@ -913,6 +933,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
   Task map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return Task(
+      reminderMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reminder_minutes'],
+      ),
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}id'],
@@ -939,11 +963,13 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
 }
 
 class Task extends DataClass implements Insertable<Task> {
+  final int? reminderMinutes;
   final int id;
   final String title;
   final DateTime day;
   final bool done;
   const Task({
+    this.reminderMinutes,
     required this.id,
     required this.title,
     required this.day,
@@ -952,6 +978,9 @@ class Task extends DataClass implements Insertable<Task> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (!nullToAbsent || reminderMinutes != null) {
+      map['reminder_minutes'] = Variable<int>(reminderMinutes);
+    }
     map['id'] = Variable<int>(id);
     map['title'] = Variable<String>(title);
     map['day'] = Variable<DateTime>(day);
@@ -961,6 +990,9 @@ class Task extends DataClass implements Insertable<Task> {
 
   TasksCompanion toCompanion(bool nullToAbsent) {
     return TasksCompanion(
+      reminderMinutes: reminderMinutes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reminderMinutes),
       id: Value(id),
       title: Value(title),
       day: Value(day),
@@ -974,6 +1006,7 @@ class Task extends DataClass implements Insertable<Task> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return Task(
+      reminderMinutes: serializer.fromJson<int?>(json['reminderMinutes']),
       id: serializer.fromJson<int>(json['id']),
       title: serializer.fromJson<String>(json['title']),
       day: serializer.fromJson<DateTime>(json['day']),
@@ -984,6 +1017,7 @@ class Task extends DataClass implements Insertable<Task> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'reminderMinutes': serializer.toJson<int?>(reminderMinutes),
       'id': serializer.toJson<int>(id),
       'title': serializer.toJson<String>(title),
       'day': serializer.toJson<DateTime>(day),
@@ -991,7 +1025,16 @@ class Task extends DataClass implements Insertable<Task> {
     };
   }
 
-  Task copyWith({int? id, String? title, DateTime? day, bool? done}) => Task(
+  Task copyWith({
+    Value<int?> reminderMinutes = const Value.absent(),
+    int? id,
+    String? title,
+    DateTime? day,
+    bool? done,
+  }) => Task(
+    reminderMinutes: reminderMinutes.present
+        ? reminderMinutes.value
+        : this.reminderMinutes,
     id: id ?? this.id,
     title: title ?? this.title,
     day: day ?? this.day,
@@ -999,6 +1042,9 @@ class Task extends DataClass implements Insertable<Task> {
   );
   Task copyWithCompanion(TasksCompanion data) {
     return Task(
+      reminderMinutes: data.reminderMinutes.present
+          ? data.reminderMinutes.value
+          : this.reminderMinutes,
       id: data.id.present ? data.id.value : this.id,
       title: data.title.present ? data.title.value : this.title,
       day: data.day.present ? data.day.value : this.day,
@@ -1009,6 +1055,7 @@ class Task extends DataClass implements Insertable<Task> {
   @override
   String toString() {
     return (StringBuffer('Task(')
+          ..write('reminderMinutes: $reminderMinutes, ')
           ..write('id: $id, ')
           ..write('title: $title, ')
           ..write('day: $day, ')
@@ -1018,11 +1065,12 @@ class Task extends DataClass implements Insertable<Task> {
   }
 
   @override
-  int get hashCode => Object.hash(id, title, day, done);
+  int get hashCode => Object.hash(reminderMinutes, id, title, day, done);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Task &&
+          other.reminderMinutes == this.reminderMinutes &&
           other.id == this.id &&
           other.title == this.title &&
           other.day == this.day &&
@@ -1030,17 +1078,20 @@ class Task extends DataClass implements Insertable<Task> {
 }
 
 class TasksCompanion extends UpdateCompanion<Task> {
+  final Value<int?> reminderMinutes;
   final Value<int> id;
   final Value<String> title;
   final Value<DateTime> day;
   final Value<bool> done;
   const TasksCompanion({
+    this.reminderMinutes = const Value.absent(),
     this.id = const Value.absent(),
     this.title = const Value.absent(),
     this.day = const Value.absent(),
     this.done = const Value.absent(),
   });
   TasksCompanion.insert({
+    this.reminderMinutes = const Value.absent(),
     this.id = const Value.absent(),
     required String title,
     required DateTime day,
@@ -1048,12 +1099,14 @@ class TasksCompanion extends UpdateCompanion<Task> {
   }) : title = Value(title),
        day = Value(day);
   static Insertable<Task> custom({
+    Expression<int>? reminderMinutes,
     Expression<int>? id,
     Expression<String>? title,
     Expression<DateTime>? day,
     Expression<bool>? done,
   }) {
     return RawValuesInsertable({
+      if (reminderMinutes != null) 'reminder_minutes': reminderMinutes,
       if (id != null) 'id': id,
       if (title != null) 'title': title,
       if (day != null) 'day': day,
@@ -1062,12 +1115,14 @@ class TasksCompanion extends UpdateCompanion<Task> {
   }
 
   TasksCompanion copyWith({
+    Value<int?>? reminderMinutes,
     Value<int>? id,
     Value<String>? title,
     Value<DateTime>? day,
     Value<bool>? done,
   }) {
     return TasksCompanion(
+      reminderMinutes: reminderMinutes ?? this.reminderMinutes,
       id: id ?? this.id,
       title: title ?? this.title,
       day: day ?? this.day,
@@ -1078,6 +1133,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (reminderMinutes.present) {
+      map['reminder_minutes'] = Variable<int>(reminderMinutes.value);
+    }
     if (id.present) {
       map['id'] = Variable<int>(id.value);
     }
@@ -1096,10 +1154,571 @@ class TasksCompanion extends UpdateCompanion<Task> {
   @override
   String toString() {
     return (StringBuffer('TasksCompanion(')
+          ..write('reminderMinutes: $reminderMinutes, ')
           ..write('id: $id, ')
           ..write('title: $title, ')
           ..write('day: $day, ')
           ..write('done: $done')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProjectsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _isPrivateMeta = const VerificationMeta(
+    'isPrivate',
+  );
+  @override
+  late final GeneratedColumn<bool> isPrivate = GeneratedColumn<bool>(
+    'is_private',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_private" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _authorMeta = const VerificationMeta('author');
+  @override
+  late final GeneratedColumn<String> author = GeneratedColumn<String>(
+    'author',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _commitDaysMeta = const VerificationMeta(
+    'commitDays',
+  );
+  @override
+  late final GeneratedColumn<String> commitDays = GeneratedColumn<String>(
+    'commit_days',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _repoMeta = const VerificationMeta('repo');
+  @override
+  late final GeneratedColumn<String> repo = GeneratedColumn<String>(
+    'repo',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchMeta = const VerificationMeta('branch');
+  @override
+  late final GeneratedColumn<String> branch = GeneratedColumn<String>(
+    'branch',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _openItemsMeta = const VerificationMeta(
+    'openItems',
+  );
+  @override
+  late final GeneratedColumn<int> openItems = GeneratedColumn<int>(
+    'open_items',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pushedMeta = const VerificationMeta('pushed');
+  @override
+  late final GeneratedColumn<DateTime> pushed = GeneratedColumn<DateTime>(
+    'pushed',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _refreshedMeta = const VerificationMeta(
+    'refreshed',
+  );
+  @override
+  late final GeneratedColumn<DateTime> refreshed = GeneratedColumn<DateTime>(
+    'refreshed',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    isPrivate,
+    author,
+    commitDays,
+    repo,
+    branch,
+    status,
+    openItems,
+    pushed,
+    refreshed,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'projects';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Project> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('is_private')) {
+      context.handle(
+        _isPrivateMeta,
+        isPrivate.isAcceptableOrUnknown(data['is_private']!, _isPrivateMeta),
+      );
+    }
+    if (data.containsKey('author')) {
+      context.handle(
+        _authorMeta,
+        author.isAcceptableOrUnknown(data['author']!, _authorMeta),
+      );
+    }
+    if (data.containsKey('commit_days')) {
+      context.handle(
+        _commitDaysMeta,
+        commitDays.isAcceptableOrUnknown(data['commit_days']!, _commitDaysMeta),
+      );
+    }
+    if (data.containsKey('repo')) {
+      context.handle(
+        _repoMeta,
+        repo.isAcceptableOrUnknown(data['repo']!, _repoMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_repoMeta);
+    }
+    if (data.containsKey('branch')) {
+      context.handle(
+        _branchMeta,
+        branch.isAcceptableOrUnknown(data['branch']!, _branchMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('open_items')) {
+      context.handle(
+        _openItemsMeta,
+        openItems.isAcceptableOrUnknown(data['open_items']!, _openItemsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_openItemsMeta);
+    }
+    if (data.containsKey('pushed')) {
+      context.handle(
+        _pushedMeta,
+        pushed.isAcceptableOrUnknown(data['pushed']!, _pushedMeta),
+      );
+    }
+    if (data.containsKey('refreshed')) {
+      context.handle(
+        _refreshedMeta,
+        refreshed.isAcceptableOrUnknown(data['refreshed']!, _refreshedMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_refreshedMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {repo, branch};
+  @override
+  Project map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Project(
+      isPrivate: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_private'],
+      )!,
+      author: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}author'],
+      ),
+      commitDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}commit_days'],
+      ),
+      repo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}repo'],
+      )!,
+      branch: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      openItems: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}open_items'],
+      )!,
+      pushed: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}pushed'],
+      ),
+      refreshed: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}refreshed'],
+      )!,
+    );
+  }
+
+  @override
+  $ProjectsTable createAlias(String alias) {
+    return $ProjectsTable(attachedDatabase, alias);
+  }
+}
+
+class Project extends DataClass implements Insertable<Project> {
+  final bool isPrivate;
+  final String? author;
+  final String? commitDays;
+  final String repo;
+  final String branch;
+  final String status;
+  final int openItems;
+  final DateTime? pushed;
+  final DateTime refreshed;
+  const Project({
+    required this.isPrivate,
+    this.author,
+    this.commitDays,
+    required this.repo,
+    required this.branch,
+    required this.status,
+    required this.openItems,
+    this.pushed,
+    required this.refreshed,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['is_private'] = Variable<bool>(isPrivate);
+    if (!nullToAbsent || author != null) {
+      map['author'] = Variable<String>(author);
+    }
+    if (!nullToAbsent || commitDays != null) {
+      map['commit_days'] = Variable<String>(commitDays);
+    }
+    map['repo'] = Variable<String>(repo);
+    map['branch'] = Variable<String>(branch);
+    map['status'] = Variable<String>(status);
+    map['open_items'] = Variable<int>(openItems);
+    if (!nullToAbsent || pushed != null) {
+      map['pushed'] = Variable<DateTime>(pushed);
+    }
+    map['refreshed'] = Variable<DateTime>(refreshed);
+    return map;
+  }
+
+  ProjectsCompanion toCompanion(bool nullToAbsent) {
+    return ProjectsCompanion(
+      isPrivate: Value(isPrivate),
+      author: author == null && nullToAbsent
+          ? const Value.absent()
+          : Value(author),
+      commitDays: commitDays == null && nullToAbsent
+          ? const Value.absent()
+          : Value(commitDays),
+      repo: Value(repo),
+      branch: Value(branch),
+      status: Value(status),
+      openItems: Value(openItems),
+      pushed: pushed == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pushed),
+      refreshed: Value(refreshed),
+    );
+  }
+
+  factory Project.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Project(
+      isPrivate: serializer.fromJson<bool>(json['isPrivate']),
+      author: serializer.fromJson<String?>(json['author']),
+      commitDays: serializer.fromJson<String?>(json['commitDays']),
+      repo: serializer.fromJson<String>(json['repo']),
+      branch: serializer.fromJson<String>(json['branch']),
+      status: serializer.fromJson<String>(json['status']),
+      openItems: serializer.fromJson<int>(json['openItems']),
+      pushed: serializer.fromJson<DateTime?>(json['pushed']),
+      refreshed: serializer.fromJson<DateTime>(json['refreshed']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'isPrivate': serializer.toJson<bool>(isPrivate),
+      'author': serializer.toJson<String?>(author),
+      'commitDays': serializer.toJson<String?>(commitDays),
+      'repo': serializer.toJson<String>(repo),
+      'branch': serializer.toJson<String>(branch),
+      'status': serializer.toJson<String>(status),
+      'openItems': serializer.toJson<int>(openItems),
+      'pushed': serializer.toJson<DateTime?>(pushed),
+      'refreshed': serializer.toJson<DateTime>(refreshed),
+    };
+  }
+
+  Project copyWith({
+    bool? isPrivate,
+    Value<String?> author = const Value.absent(),
+    Value<String?> commitDays = const Value.absent(),
+    String? repo,
+    String? branch,
+    String? status,
+    int? openItems,
+    Value<DateTime?> pushed = const Value.absent(),
+    DateTime? refreshed,
+  }) => Project(
+    isPrivate: isPrivate ?? this.isPrivate,
+    author: author.present ? author.value : this.author,
+    commitDays: commitDays.present ? commitDays.value : this.commitDays,
+    repo: repo ?? this.repo,
+    branch: branch ?? this.branch,
+    status: status ?? this.status,
+    openItems: openItems ?? this.openItems,
+    pushed: pushed.present ? pushed.value : this.pushed,
+    refreshed: refreshed ?? this.refreshed,
+  );
+  Project copyWithCompanion(ProjectsCompanion data) {
+    return Project(
+      isPrivate: data.isPrivate.present ? data.isPrivate.value : this.isPrivate,
+      author: data.author.present ? data.author.value : this.author,
+      commitDays: data.commitDays.present
+          ? data.commitDays.value
+          : this.commitDays,
+      repo: data.repo.present ? data.repo.value : this.repo,
+      branch: data.branch.present ? data.branch.value : this.branch,
+      status: data.status.present ? data.status.value : this.status,
+      openItems: data.openItems.present ? data.openItems.value : this.openItems,
+      pushed: data.pushed.present ? data.pushed.value : this.pushed,
+      refreshed: data.refreshed.present ? data.refreshed.value : this.refreshed,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Project(')
+          ..write('isPrivate: $isPrivate, ')
+          ..write('author: $author, ')
+          ..write('commitDays: $commitDays, ')
+          ..write('repo: $repo, ')
+          ..write('branch: $branch, ')
+          ..write('status: $status, ')
+          ..write('openItems: $openItems, ')
+          ..write('pushed: $pushed, ')
+          ..write('refreshed: $refreshed')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    isPrivate,
+    author,
+    commitDays,
+    repo,
+    branch,
+    status,
+    openItems,
+    pushed,
+    refreshed,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Project &&
+          other.isPrivate == this.isPrivate &&
+          other.author == this.author &&
+          other.commitDays == this.commitDays &&
+          other.repo == this.repo &&
+          other.branch == this.branch &&
+          other.status == this.status &&
+          other.openItems == this.openItems &&
+          other.pushed == this.pushed &&
+          other.refreshed == this.refreshed);
+}
+
+class ProjectsCompanion extends UpdateCompanion<Project> {
+  final Value<bool> isPrivate;
+  final Value<String?> author;
+  final Value<String?> commitDays;
+  final Value<String> repo;
+  final Value<String> branch;
+  final Value<String> status;
+  final Value<int> openItems;
+  final Value<DateTime?> pushed;
+  final Value<DateTime> refreshed;
+  final Value<int> rowid;
+  const ProjectsCompanion({
+    this.isPrivate = const Value.absent(),
+    this.author = const Value.absent(),
+    this.commitDays = const Value.absent(),
+    this.repo = const Value.absent(),
+    this.branch = const Value.absent(),
+    this.status = const Value.absent(),
+    this.openItems = const Value.absent(),
+    this.pushed = const Value.absent(),
+    this.refreshed = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ProjectsCompanion.insert({
+    this.isPrivate = const Value.absent(),
+    this.author = const Value.absent(),
+    this.commitDays = const Value.absent(),
+    required String repo,
+    required String branch,
+    required String status,
+    required int openItems,
+    this.pushed = const Value.absent(),
+    required DateTime refreshed,
+    this.rowid = const Value.absent(),
+  }) : repo = Value(repo),
+       branch = Value(branch),
+       status = Value(status),
+       openItems = Value(openItems),
+       refreshed = Value(refreshed);
+  static Insertable<Project> custom({
+    Expression<bool>? isPrivate,
+    Expression<String>? author,
+    Expression<String>? commitDays,
+    Expression<String>? repo,
+    Expression<String>? branch,
+    Expression<String>? status,
+    Expression<int>? openItems,
+    Expression<DateTime>? pushed,
+    Expression<DateTime>? refreshed,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (isPrivate != null) 'is_private': isPrivate,
+      if (author != null) 'author': author,
+      if (commitDays != null) 'commit_days': commitDays,
+      if (repo != null) 'repo': repo,
+      if (branch != null) 'branch': branch,
+      if (status != null) 'status': status,
+      if (openItems != null) 'open_items': openItems,
+      if (pushed != null) 'pushed': pushed,
+      if (refreshed != null) 'refreshed': refreshed,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ProjectsCompanion copyWith({
+    Value<bool>? isPrivate,
+    Value<String?>? author,
+    Value<String?>? commitDays,
+    Value<String>? repo,
+    Value<String>? branch,
+    Value<String>? status,
+    Value<int>? openItems,
+    Value<DateTime?>? pushed,
+    Value<DateTime>? refreshed,
+    Value<int>? rowid,
+  }) {
+    return ProjectsCompanion(
+      isPrivate: isPrivate ?? this.isPrivate,
+      author: author ?? this.author,
+      commitDays: commitDays ?? this.commitDays,
+      repo: repo ?? this.repo,
+      branch: branch ?? this.branch,
+      status: status ?? this.status,
+      openItems: openItems ?? this.openItems,
+      pushed: pushed ?? this.pushed,
+      refreshed: refreshed ?? this.refreshed,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (isPrivate.present) {
+      map['is_private'] = Variable<bool>(isPrivate.value);
+    }
+    if (author.present) {
+      map['author'] = Variable<String>(author.value);
+    }
+    if (commitDays.present) {
+      map['commit_days'] = Variable<String>(commitDays.value);
+    }
+    if (repo.present) {
+      map['repo'] = Variable<String>(repo.value);
+    }
+    if (branch.present) {
+      map['branch'] = Variable<String>(branch.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (openItems.present) {
+      map['open_items'] = Variable<int>(openItems.value);
+    }
+    if (pushed.present) {
+      map['pushed'] = Variable<DateTime>(pushed.value);
+    }
+    if (refreshed.present) {
+      map['refreshed'] = Variable<DateTime>(refreshed.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProjectsCompanion(')
+          ..write('isPrivate: $isPrivate, ')
+          ..write('author: $author, ')
+          ..write('commitDays: $commitDays, ')
+          ..write('repo: $repo, ')
+          ..write('branch: $branch, ')
+          ..write('status: $status, ')
+          ..write('openItems: $openItems, ')
+          ..write('pushed: $pushed, ')
+          ..write('refreshed: $refreshed, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -1111,6 +1730,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $HabitsTable habits = $HabitsTable(this);
   late final $HabitLogsTable habitLogs = $HabitLogsTable(this);
   late final $TasksTable tasks = $TasksTable(this);
+  late final $ProjectsTable projects = $ProjectsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1119,6 +1739,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     habits,
     habitLogs,
     tasks,
+    projects,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -1785,6 +2406,7 @@ typedef $$HabitLogsTableProcessedTableManager =
     >;
 typedef $$TasksTableCreateCompanionBuilder =
     TasksCompanion Function({
+      Value<int?> reminderMinutes,
       Value<int> id,
       required String title,
       required DateTime day,
@@ -1792,6 +2414,7 @@ typedef $$TasksTableCreateCompanionBuilder =
     });
 typedef $$TasksTableUpdateCompanionBuilder =
     TasksCompanion Function({
+      Value<int?> reminderMinutes,
       Value<int> id,
       Value<String> title,
       Value<DateTime> day,
@@ -1806,6 +2429,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<int> get reminderMinutes => $composableBuilder(
+    column: $table.reminderMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get id => $composableBuilder(
     column: $table.id,
     builder: (column) => ColumnFilters(column),
@@ -1836,6 +2464,11 @@ class $$TasksTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<int> get reminderMinutes => $composableBuilder(
+    column: $table.reminderMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get id => $composableBuilder(
     column: $table.id,
     builder: (column) => ColumnOrderings(column),
@@ -1866,6 +2499,11 @@ class $$TasksTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<int> get reminderMinutes => $composableBuilder(
+    column: $table.reminderMinutes,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
@@ -1907,18 +2545,27 @@ class $$TasksTableTableManager
               $$TasksTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<int?> reminderMinutes = const Value.absent(),
                 Value<int> id = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<DateTime> day = const Value.absent(),
                 Value<bool> done = const Value.absent(),
-              }) => TasksCompanion(id: id, title: title, day: day, done: done),
+              }) => TasksCompanion(
+                reminderMinutes: reminderMinutes,
+                id: id,
+                title: title,
+                day: day,
+                done: done,
+              ),
           createCompanionCallback:
               ({
+                Value<int?> reminderMinutes = const Value.absent(),
                 Value<int> id = const Value.absent(),
                 required String title,
                 required DateTime day,
                 Value<bool> done = const Value.absent(),
               }) => TasksCompanion.insert(
+                reminderMinutes: reminderMinutes,
                 id: id,
                 title: title,
                 day: day,
@@ -1955,6 +2602,287 @@ typedef $$TasksTableProcessedTableManager =
       Task,
       PrefetchHooks Function()
     >;
+typedef $$ProjectsTableCreateCompanionBuilder =
+    ProjectsCompanion Function({
+      Value<bool> isPrivate,
+      Value<String?> author,
+      Value<String?> commitDays,
+      required String repo,
+      required String branch,
+      required String status,
+      required int openItems,
+      Value<DateTime?> pushed,
+      required DateTime refreshed,
+      Value<int> rowid,
+    });
+typedef $$ProjectsTableUpdateCompanionBuilder =
+    ProjectsCompanion Function({
+      Value<bool> isPrivate,
+      Value<String?> author,
+      Value<String?> commitDays,
+      Value<String> repo,
+      Value<String> branch,
+      Value<String> status,
+      Value<int> openItems,
+      Value<DateTime?> pushed,
+      Value<DateTime> refreshed,
+      Value<int> rowid,
+    });
+
+class $$ProjectsTableFilterComposer
+    extends Composer<_$AppDatabase, $ProjectsTable> {
+  $$ProjectsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<bool> get isPrivate => $composableBuilder(
+    column: $table.isPrivate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get author => $composableBuilder(
+    column: $table.author,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get commitDays => $composableBuilder(
+    column: $table.commitDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get repo => $composableBuilder(
+    column: $table.repo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branch => $composableBuilder(
+    column: $table.branch,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get openItems => $composableBuilder(
+    column: $table.openItems,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get pushed => $composableBuilder(
+    column: $table.pushed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get refreshed => $composableBuilder(
+    column: $table.refreshed,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ProjectsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ProjectsTable> {
+  $$ProjectsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<bool> get isPrivate => $composableBuilder(
+    column: $table.isPrivate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get author => $composableBuilder(
+    column: $table.author,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get commitDays => $composableBuilder(
+    column: $table.commitDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get repo => $composableBuilder(
+    column: $table.repo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get branch => $composableBuilder(
+    column: $table.branch,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get openItems => $composableBuilder(
+    column: $table.openItems,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get pushed => $composableBuilder(
+    column: $table.pushed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get refreshed => $composableBuilder(
+    column: $table.refreshed,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ProjectsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ProjectsTable> {
+  $$ProjectsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<bool> get isPrivate =>
+      $composableBuilder(column: $table.isPrivate, builder: (column) => column);
+
+  GeneratedColumn<String> get author =>
+      $composableBuilder(column: $table.author, builder: (column) => column);
+
+  GeneratedColumn<String> get commitDays => $composableBuilder(
+    column: $table.commitDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get repo =>
+      $composableBuilder(column: $table.repo, builder: (column) => column);
+
+  GeneratedColumn<String> get branch =>
+      $composableBuilder(column: $table.branch, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get openItems =>
+      $composableBuilder(column: $table.openItems, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get pushed =>
+      $composableBuilder(column: $table.pushed, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get refreshed =>
+      $composableBuilder(column: $table.refreshed, builder: (column) => column);
+}
+
+class $$ProjectsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ProjectsTable,
+          Project,
+          $$ProjectsTableFilterComposer,
+          $$ProjectsTableOrderingComposer,
+          $$ProjectsTableAnnotationComposer,
+          $$ProjectsTableCreateCompanionBuilder,
+          $$ProjectsTableUpdateCompanionBuilder,
+          (Project, BaseReferences<_$AppDatabase, $ProjectsTable, Project>),
+          Project,
+          PrefetchHooks Function()
+        > {
+  $$ProjectsTableTableManager(_$AppDatabase db, $ProjectsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ProjectsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ProjectsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ProjectsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<bool> isPrivate = const Value.absent(),
+                Value<String?> author = const Value.absent(),
+                Value<String?> commitDays = const Value.absent(),
+                Value<String> repo = const Value.absent(),
+                Value<String> branch = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<int> openItems = const Value.absent(),
+                Value<DateTime?> pushed = const Value.absent(),
+                Value<DateTime> refreshed = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ProjectsCompanion(
+                isPrivate: isPrivate,
+                author: author,
+                commitDays: commitDays,
+                repo: repo,
+                branch: branch,
+                status: status,
+                openItems: openItems,
+                pushed: pushed,
+                refreshed: refreshed,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<bool> isPrivate = const Value.absent(),
+                Value<String?> author = const Value.absent(),
+                Value<String?> commitDays = const Value.absent(),
+                required String repo,
+                required String branch,
+                required String status,
+                required int openItems,
+                Value<DateTime?> pushed = const Value.absent(),
+                required DateTime refreshed,
+                Value<int> rowid = const Value.absent(),
+              }) => ProjectsCompanion.insert(
+                isPrivate: isPrivate,
+                author: author,
+                commitDays: commitDays,
+                repo: repo,
+                branch: branch,
+                status: status,
+                openItems: openItems,
+                pushed: pushed,
+                refreshed: refreshed,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ProjectsTable, Project>(table),
+                  BaseReferences<_$AppDatabase, $ProjectsTable, Project>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ProjectsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ProjectsTable,
+      Project,
+      $$ProjectsTableFilterComposer,
+      $$ProjectsTableOrderingComposer,
+      $$ProjectsTableAnnotationComposer,
+      $$ProjectsTableCreateCompanionBuilder,
+      $$ProjectsTableUpdateCompanionBuilder,
+      (Project, BaseReferences<_$AppDatabase, $ProjectsTable, Project>),
+      Project,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -1965,4 +2893,6 @@ class $AppDatabaseManager {
       $$HabitLogsTableTableManager(_db, _db.habitLogs);
   $$TasksTableTableManager get tasks =>
       $$TasksTableTableManager(_db, _db.tasks);
+  $$ProjectsTableTableManager get projects =>
+      $$ProjectsTableTableManager(_db, _db.projects);
 }

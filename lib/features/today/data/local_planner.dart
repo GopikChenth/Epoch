@@ -15,7 +15,7 @@ class LocalPlanner implements Planner {
  h.description, h.weekdays, h.target, h.unit, h.reminder, l.amount
  FROM habits h LEFT JOIN habit_logs l ON h.id=l.habit
  WHERE h.first_day <= ?1 AND (h.weekdays & ?2) != 0
- UNION ALL SELECT id, title, done, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM tasks WHERE day = ?1
+ UNION ALL SELECT id, title, done, 1, NULL, reminder_minutes, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM tasks WHERE day = ?1
  ORDER BY kind, id''',
         variables: [
           Variable.withDateTime(day),
@@ -66,6 +66,9 @@ class LocalPlanner implements Planner {
             kind: kind,
             done: history?.completed.contains(day) ?? row.read<bool>('done'),
             history: history,
+            reminderMinutes: kind == Kind.task
+                ? row.readNullable<int>('time_minutes')
+                : null,
           );
         }).toList();
       });
@@ -116,16 +119,27 @@ class LocalPlanner implements Planner {
         await Reminders.update(habitId, habit);
       }
     } else {
-      if (id == null) {
-        await db
-            .into(db.tasks)
-            .insert(TasksCompanion.insert(title: name, day: day));
-      } else {
-        await (db.update(db.tasks)..where((t) => t.id.equals(id))).write(
-          TasksCompanion(title: Value(name)),
-        );
+      final minutes = options.reminder ? timeMinutes : null;
+      final values = TasksCompanion.insert(
+        title: name,
+        day: day,
+        reminderMinutes: Value(minutes),
+      );
+      final taskId = id ?? await db.into(db.tasks).insert(values);
+      if (id != null) {
+        await (db.update(
+          db.tasks,
+        )..where((t) => t.id.equals(id))).write(values);
       }
+      if (minutes != null || id != null) await syncTask(taskId);
     }
+  }
+
+  Future<void> syncTask(int id) async {
+    final task = await (db.select(
+      db.tasks,
+    )..where((t) => t.id.equals(id))).getSingle();
+    await Reminders.task(id, task.done ? null : task);
   }
 
   @override
@@ -137,6 +151,7 @@ class LocalPlanner implements Planner {
       await (db.update(db.tasks)..where((t) => t.id.equals(item.id))).write(
         TasksCompanion(done: Value(!item.done)),
       );
+      if (item.reminderMinutes != null) await syncTask(item.id);
     } else if (amount == 0 ||
         (amount == null && item.history!.completed.contains(day))) {
       await (db.delete(
@@ -165,6 +180,7 @@ class LocalPlanner implements Planner {
   Future<void> remove(Item item) async {
     if (item.kind == Kind.task) {
       await (db.delete(db.tasks)..where((t) => t.id.equals(item.id))).go();
+      await Reminders.task(item.id, null);
     } else {
       await (db.delete(db.habits)..where((h) => h.id.equals(item.id))).go();
       if (item.history!.options.reminder) await Reminders.update(item.id, null);

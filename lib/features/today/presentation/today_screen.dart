@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/time/day.dart';
 import '../../habits/presentation/habits_screen.dart';
 import '../../tasks/presentation/tasks_screen.dart';
+import '../../github/presentation/github_screen.dart';
 import '../domain/plan.dart';
 import 'item_editor.dart';
 import 'today_view_model.dart';
@@ -18,7 +19,7 @@ class TodayScreen extends ConsumerStatefulWidget {
 
 class _TodayScreenState extends ConsumerState<TodayScreen> {
   int _page = 1;
-  ({Kind kind, DateTime day})? _editor;
+  ({Kind? kind, DateTime day})? _editor;
   final _pages = PageController(initialPage: 1);
   DateTime _today = calendarDay(DateTime.now());
   DateTime? _selected;
@@ -66,7 +67,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   @override
   Widget build(BuildContext context) {
     final day = _selected ?? _today;
-    final kind = _page == 0 ? Kind.task : Kind.habit;
+    final kind = switch (_page) {
+      0 => Kind.task,
+      1 => Kind.habit,
+      _ => null,
+    };
     final editor = _editor;
     final motion = METheme.of(context).motion;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
@@ -83,6 +88,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         floatingActionButton: FloatingActionButton(
           tooltip: editor != null
               ? 'Close add window'
+              : kind == null
+              ? 'Add a project'
               : kind == Kind.task
               ? 'Add a task'
               : 'Add a habit',
@@ -132,6 +139,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       today: _today,
                       onSelect: _selectDate,
                     ),
+                    GitHubScreen(today: _today),
                   ],
                 ),
               ),
@@ -194,23 +202,25 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       : MediaQuery.removeViewInsets(
                           context: context,
                           removeBottom: true,
-                          child: ItemEditor(
-                            kind: editor.kind,
-                            day: editor.day,
-                            onCancel: _closeEditor,
-                            onSubmit: (draft) async {
-                              if (_editor == null) return;
-                              final planner = ref.read(plannerProvider);
-                              _closeEditor();
-                              await saveItemDraft(
-                                context,
-                                planner: planner,
-                                kind: editor.kind,
-                                day: editor.day,
-                                draft: draft,
-                              );
-                            },
-                          ),
+                          child: editor.kind == null
+                              ? ProjectEditor(onClose: _closeEditor)
+                              : ItemEditor(
+                                  kind: editor.kind!,
+                                  day: editor.day,
+                                  onCancel: _closeEditor,
+                                  onSubmit: (draft) async {
+                                    if (_editor == null) return;
+                                    final planner = ref.read(plannerProvider);
+                                    _closeEditor();
+                                    await saveItemDraft(
+                                      context,
+                                      planner: planner,
+                                      kind: editor.kind!,
+                                      day: editor.day,
+                                      draft: draft,
+                                    );
+                                  },
+                                ),
                         ),
                 ),
               ),
@@ -228,6 +238,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             NavigationDestination(
               icon: Icon(Icons.repeat_rounded),
               label: 'Habits',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.code_rounded),
+              label: 'GitHub',
             ),
           ],
         ),

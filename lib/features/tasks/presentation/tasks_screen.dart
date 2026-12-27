@@ -21,41 +21,48 @@ class TasksScreen extends StatelessWidget {
     today: today,
     select: onSelect,
     buildList:
-        (items, {required onToggle, required onEdit, required onDelete}) =>
-            MEListGroup(
-              children: [
-                for (final item in items)
-                  MEListTile(
-                    key: ValueKey(item.id),
-                    title: Text(
-                      item.title,
-                      style: TextStyle(
-                        decoration: item.done
-                            ? TextDecoration.lineThrough
-                            : null,
-                        color: item.done
-                            ? Theme.of(context).colorScheme.onSurfaceVariant
-                            : null,
-                      ),
-                    ),
-                    onPressed: () => onToggle(item),
-                    onLongPress: () => onEdit(item),
-                    leading: Checkbox(
-                      value: item.done,
-                      semanticLabel: item.title,
-                      onChanged: (_) => onToggle(item),
-                    ),
-                    trailing: PopupMenuButton<String>(
-                      tooltip: 'Options for ${item.title}',
-                      onSelected: (value) =>
-                          value == 'edit' ? onEdit(item) : onDelete(item),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete')),
-                      ],
-                    ),
+        (
+          items, {
+          required onToggle,
+          required onEdit,
+          required onDelete,
+        }) => MEListGroup(
+          children: [
+            for (final item in items)
+              MEListTile(
+                key: ValueKey(item.id),
+                title: Text(
+                  item.title,
+                  style: TextStyle(
+                    decoration: item.done ? TextDecoration.lineThrough : null,
+                    color: item.done
+                        ? Theme.of(context).colorScheme.onSurfaceVariant
+                        : null,
                   ),
-              ],
-            ),
+                ),
+                subtitle: item.reminderMinutes == null || item.done
+                    ? null
+                    : Text(
+                        'Reminder · ${TimeOfDay(hour: item.reminderMinutes! ~/ 60, minute: item.reminderMinutes! % 60).format(context)}',
+                      ),
+                onPressed: () => onToggle(item),
+                onLongPress: () => onEdit(item),
+                leading: Checkbox(
+                  value: item.done,
+                  semanticLabel: item.title,
+                  onChanged: (_) => onToggle(item),
+                ),
+                trailing: PopupMenuButton<String>(
+                  tooltip: 'Options for ${item.title}',
+                  onSelected: (value) =>
+                      value == 'edit' ? onEdit(item) : onDelete(item),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
+              ),
+          ],
+        ),
   );
 }

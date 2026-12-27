@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/spacing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:expressive_ui_kit/expressive_ui_kit.dart';
 import '../../../shared/time/day.dart';
@@ -202,7 +203,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                   ],
                 ),
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(16, wide ? 32 : 20, 16, 120),
+                  padding: Spacing.page(wide),
                   sliver: SliverList.list(
                     children: [
                       Row(

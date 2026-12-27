@@ -8,6 +8,7 @@ typedef Item = ({
   bool done,
   Kind kind,
   HabitHistory? history,
+  int? reminderMinutes,
 });
 
 abstract interface class Planner {

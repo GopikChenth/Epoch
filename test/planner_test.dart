@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:epoch/features/github/domain/commit_streak.dart';
+import 'package:epoch/features/github/data/github.dart';
 import 'package:epoch/app/epoch_app.dart';
 import 'package:epoch/features/habits/domain/habit_history.dart';
 import 'package:epoch/features/habits/presentation/habit_card.dart';
@@ -14,6 +16,106 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('commit streak deduplicates dates and allows today to finish', () {
+    final days = [28, 29, 30, 30].map((d) => DateTime.utc(2024, 2, d)).toSet();
+    final today = DateTime.utc(2024, 3, 2);
+    expect(CommitStreak(days, today).current, 3);
+    expect(CommitStreak(days, today.add(CommitStreak.step)).current, 0);
+    days.add(today.add(CommitStreak.step));
+    final next = CommitStreak(days, today.add(CommitStreak.step));
+    expect(next.current, 1);
+    expect(next.best, 3);
+  });
+  test(
+    'task reminder persists through completion and can be cleared',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final planner = LocalPlanner(db);
+      final day = DateTime.utc(2035);
+      await planner.save(
+        Kind.task,
+        day,
+        'Review',
+        timeMinutes: 540,
+        options: const HabitOptions(reminder: true),
+      );
+      final task = (await planner.watch(day).first).single;
+      expect(task.reminderMinutes, 540);
+      await planner.check(task, day);
+      expect((await planner.watch(day).first).single.reminderMinutes, 540);
+      await planner.save(Kind.task, day, 'Review', id: task.id);
+      expect((await planner.watch(day).first).single.reminderMinutes, isNull);
+    },
+  );
+
+  testWidgets('track and refresh independent GitHub repositories', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    var count = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          fetchProjectProvider.overrideWithValue(
+            (repo, author, branch, token) async => Project(
+              isPrivate: token != null,
+              author: author,
+              commitDays: '{"days":[],"limited":false}',
+              repo: repo,
+              branch: branch ?? 'main',
+              status: 'Active',
+              openItems: ++count,
+              refreshed: DateTime.now(),
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: TodayScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GitHub'));
+    await tester.pumpAndSettle();
+    for (final name in ['https://github.com/Team/First.git', 'team/second']) {
+      await tester.tap(find.byTooltip('Add a project'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, name);
+      if (name.startsWith('https')) {
+        await tester.enterText(find.byType(TextField).last, 'alex');
+      }
+      await tester.tap(find.text('Track project'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byTooltip('Refresh team/first · main'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 open issues and pull requests'), findsOneWidget);
+    expect(find.text('@alex · Commit days'), findsOneWidget);
+    expect(find.text('2 open issues and pull requests'), findsOneWidget);
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stop tracking'));
+    await tester.pumpAndSettle();
+    expect((await db.select(db.projects).get()).single.repo, 'team/second');
+    await tester.tap(find.byTooltip('Add a project'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'team/private');
+    await tester.enterText(find.byType(TextField).at(1), 'feature/mobile');
+    await tester.tap(find.text('Private repository'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Track project'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'test-only');
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    final private = (await db.select(db.projects).get()).singleWhere(
+      (p) => p.isPrivate,
+    );
+    expect(private.branch, 'feature/mobile');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
   test('measured totals and streaks respect Monday and Wednesday', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
@@ -119,6 +221,28 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  test('v5 projects keep history and accept a second branch', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (sqlite) {
+          sqlite.execute(
+            'CREATE TABLE projects(repo TEXT PRIMARY KEY,branch TEXT,status TEXT,open_items INTEGER,pushed INTEGER,refreshed INTEGER,author TEXT,commit_days TEXT)',
+          );
+          sqlite.execute(
+            "INSERT INTO projects VALUES('a/b','main','Active',0,NULL,10,'alex','{}')",
+          );
+          sqlite.execute('PRAGMA user_version = 5');
+        },
+      ),
+    );
+    addTearDown(db.close);
+    final project = await db.select(db.projects).getSingle();
+    expect(project.author, 'alex');
+    expect(project.commitDays, '{}');
+    await db.into(db.projects).insert(project.copyWith(branch: 'feature/test'));
+    await db.delete(db.projects).delete(project);
+    expect((await db.select(db.projects).getSingle()).branch, 'feature/test');
+  });
   test('v1 habits and checks survive adding optional habit times', () async {
     final db = AppDatabase(
       NativeDatabase.memory(
@@ -219,6 +343,57 @@ void main() {
       await tester.tap(find.byTooltip('Add a habit'));
       await tester.pumpAndSettle();
       final monday = find.byTooltip('Monday');
+      final fields = find.byType(TextField);
+      expect(
+        tester.getTopLeft(fields.at(1)).dy -
+            tester.getBottomLeft(fields.first).dy,
+        closeTo(16, .01),
+      );
+      expect(
+        tester.getTopLeft(find.text('Repeat')).dy -
+            tester.getBottomLeft(fields.at(1)).dy,
+        closeTo(16, .01),
+      );
+      OutlinedBorder shapeOf(String day) => tester
+          .widget<TextButton>(
+            find.descendant(
+              of: find.byTooltip(day),
+              matching: find.byType(TextButton),
+            ),
+          )
+          .style!
+          .shape!
+          .resolve({})!;
+      BorderRadiusGeometry corners(String day) =>
+          (shapeOf(day) as RoundedRectangleBorder).borderRadius;
+      expect(corners('Wednesday'), BorderRadius.zero);
+      Rect buttonRect(String day) => tester.getRect(
+        find.descendant(
+          of: find.byTooltip(day),
+          matching: find.byType(TextButton),
+        ),
+      );
+      expect(
+        buttonRect('Wednesday').left - buttonRect('Tuesday').right,
+        closeTo(2, .01),
+      );
+      await tester.tap(find.byTooltip('Tuesday'));
+      await tester.pumpAndSettle();
+      expect(
+        buttonRect('Wednesday').left - buttonRect('Tuesday').right,
+        closeTo(4, .01),
+      );
+      expect(shapeOf('Monday'), isA<CircleBorder>());
+      expect(
+        corners('Wednesday'),
+        BorderRadius.horizontal(left: Radius.circular(24)),
+      );
+      expect(
+        corners('Sunday'),
+        BorderRadius.horizontal(right: Radius.circular(24)),
+      );
+      await tester.tap(find.byTooltip('Tuesday'));
+      await tester.pumpAndSettle();
       final start = tester.getRect(monday);
       await tester.tap(monday);
       await tester.pump();

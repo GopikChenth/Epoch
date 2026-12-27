@@ -1,18 +1,35 @@
 import 'package:drift/drift.dart';
 import '../../features/habits/data/habit_tables.dart';
 import '../../features/tasks/data/tasks.dart';
+import '../../features/github/data/projects.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [Habits, HabitLogs, Tasks])
+@DriftDatabase(tables: [Habits, HabitLogs, Tasks, Projects])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
+      if (from < 4) {
+        await m.addColumn(tasks, tasks.reminderMinutes);
+        await m.createTable(projects);
+      } else if (from < 6) {
+        await transaction(() async {
+          await customStatement('ALTER TABLE projects RENAME TO old_projects');
+          await m.createTable(projects);
+          final columns =
+              'repo, branch, status, open_items, pushed, refreshed'
+              '${from >= 5 ? ", author, commit_days" : ""}';
+          await customStatement(
+            'INSERT INTO projects ($columns) SELECT $columns FROM old_projects',
+          );
+          await customStatement('DROP TABLE old_projects');
+        });
+      }
       if (from < 2) await m.addColumn(habits, habits.timeMinutes);
       if (from < 3) {
         await m.addColumn(habits, habits.description);

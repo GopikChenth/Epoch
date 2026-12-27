@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../today/domain/plan.dart';
 import '../../today/presentation/planner_page.dart';
 import 'habit_card.dart';
+import '../../../shared/spacing.dart';
 
 class HabitsScreen extends StatelessWidget {
   const HabitsScreen({
@@ -27,7 +28,7 @@ class HabitsScreen extends StatelessWidget {
           required onEdit,
           required onDelete,
         }) => Column(
-          spacing: 3,
+          spacing: Spacing.compact,
           children: [
             for (final item in items)
               HabitCard(

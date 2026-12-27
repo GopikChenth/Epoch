@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../domain/plan.dart';
 import '../../habits/domain/habit_history.dart';
 import '../../../platform/reminders.dart';
+import '../../../shared/spacing.dart';
 
 typedef ItemDraft = ({String title, int? timeMinutes, HabitOptions options});
 
@@ -107,11 +108,24 @@ class _WeekdaysState extends State<_Weekdays>
             ? Curves.easeOutCubic.transform(t / .16)
             : 1 - spring.curve.transform((t - .16) / .84);
         return Row(
-          spacing: 4,
+          spacing: 2,
           children: List.generate(labels.length, (index) {
             final label = labels[index];
             final bit = 1 << index;
             final selected = widget.days & bit != 0;
+            final joinsStart = selected && widget.days & (bit >> 1) != 0;
+            final joinsEnd = selected && widget.days & (bit << 1) != 0;
+            const cap = Radius.circular(24);
+            final shape = !selected
+                ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))
+                : !joinsStart && !joinsEnd
+                ? const CircleBorder()
+                : RoundedRectangleBorder(
+                    borderRadius: BorderRadiusDirectional.horizontal(
+                      start: joinsStart ? Radius.zero : cap,
+                      end: joinsEnd ? Radius.zero : cap,
+                    ).resolve(Directionality.of(context)),
+                  );
             final distance = (index - active).abs();
             final weight = distance == 0
                 ? 24
@@ -124,40 +138,39 @@ class _WeekdaysState extends State<_Weekdays>
                 offset: Offset(0, distance == 0 ? -4 * pulse : 0),
                 child: Tooltip(
                   message: label,
-                  child: Semantics(
-                    selected: selected,
-                    label: label,
-                    child: TextButton(
-                      onPressed: () {
-                        if (!reduce) {
-                          active = index;
-                          controller.duration = spring.approximateDuration;
-                          controller.forward(from: 0);
-                        }
-                        widget.onToggle(bit);
-                      },
-                      style: TextButton.styleFrom(
-                        animationDuration: reduce
-                            ? Duration.zero
-                            : const Duration(milliseconds: 180),
-                        shape: selected
-                            ? const StarBorder.polygon(
-                                sides: 5,
-                                pointRounding: .5,
-                              )
-                            : RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(0, 36),
-                        backgroundColor: selected
-                            ? colors.primary
-                            : colors.surfaceContainerHighest,
-                        foregroundColor: selected
-                            ? colors.onPrimary
-                            : colors.onSurfaceVariant,
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: joinsStart || index == 0 ? 0 : 1,
+                      end: joinsEnd || index == labels.length - 1 ? 0 : 1,
+                    ),
+                    child: Semantics(
+                      selected: selected,
+                      label: label,
+                      child: TextButton(
+                        onPressed: () {
+                          if (!reduce) {
+                            active = index;
+                            controller.duration = spring.approximateDuration;
+                            controller.forward(from: 0);
+                          }
+                          widget.onToggle(bit);
+                        },
+                        style: TextButton.styleFrom(
+                          animationDuration: reduce
+                              ? Duration.zero
+                              : const Duration(milliseconds: 180),
+                          shape: shape,
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(0, 36),
+                          backgroundColor: selected
+                              ? colors.primary
+                              : colors.surfaceContainerHighest,
+                          foregroundColor: selected
+                              ? colors.onPrimary
+                              : colors.onSurfaceVariant,
+                        ),
+                        child: Text(label[0]),
                       ),
-                      child: Text(label[0]),
                     ),
                   ),
                 ),
@@ -195,13 +208,26 @@ class _ItemEditorState extends State<ItemEditor> {
   late final unit = TextEditingController(text: initial.unit);
   late int days = initial.weekdays;
   late bool measurable = initial.target != null;
-  late bool reminder = initial.reminder;
+  late bool reminder = initial.reminder || widget.item?.reminderMinutes != null;
+  bool get expired {
+    if (widget.kind != Kind.task || !reminder || minutes == null) return false;
+    final d = widget.day;
+    return !DateTime(
+      d.year,
+      d.month,
+      d.day,
+      time.hour,
+      time.minute,
+    ).isAfter(DateTime.now());
+  }
+
   String? permissionError;
   double? get goal => double.tryParse(target.text.trim().replaceAll(',', '.'));
   bool get valid =>
       input.text.trim().isNotEmpty &&
       days != 0 &&
       (!measurable || (goal?.isFinite == true && goal! > 0)) &&
+      !expired &&
       (!reminder || minutes != null);
 
   Future<void> setReminder(bool value) async {
@@ -222,7 +248,8 @@ class _ItemEditorState extends State<ItemEditor> {
   }
 
   late final input = TextEditingController(text: widget.item?.title);
-  late int? minutes = widget.item?.history?.timeMinutes;
+  late int? minutes =
+      widget.item?.history?.timeMinutes ?? widget.item?.reminderMinutes;
   TimeOfDay get time => TimeOfDay(hour: minutes! ~/ 60, minute: minutes! % 60);
 
   Future<void> pickTime() async {
@@ -271,13 +298,13 @@ class _ItemEditorState extends State<ItemEditor> {
     final colors = Theme.of(context).colorScheme;
     final date = MaterialLocalizations.of(context).formatMediumDate(widget.day);
     return AlertDialog(
-      contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      titlePadding: Spacing.titlePadding,
+      contentPadding: Spacing.contentPadding,
+      actionsPadding: Spacing.actionsPadding,
       alignment: widget.onSubmit == null
           ? null
           : AlignmentDirectional.bottomEnd,
-      insetPadding: widget.onSubmit == null
-          ? null
-          : const EdgeInsets.fromLTRB(16, 16, 16, 84),
+      insetPadding: widget.onSubmit == null ? null : Spacing.editorInsets,
       scrollable: true,
       title: Text(
         '${widget.item == null ? 'Add' : 'Edit'} ${widget.kind.name}',
@@ -287,6 +314,7 @@ class _ItemEditorState extends State<ItemEditor> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Spacing.section,
           children: [
             TextField(
               key: const ValueKey('title'),
@@ -302,7 +330,6 @@ class _ItemEditorState extends State<ItemEditor> {
               ),
             ),
             if (habit) ...[
-              const SizedBox(height: 12),
               TextField(
                 controller: description,
                 maxLines: 2,
@@ -313,31 +340,42 @@ class _ItemEditorState extends State<ItemEditor> {
                   counterText: '',
                 ),
               ),
-              const SizedBox(height: 16),
-              Text('Repeat', style: Theme.of(context).textTheme.labelLarge),
-              const SizedBox(height: 4),
-              _Weekdays(days, (bit) => setState(() => days ^= bit)),
-              if (days == 0)
-                Text(
-                  'Choose at least one day',
-                  style: TextStyle(color: colors.error),
-                ),
-              const SizedBox(height: 8),
-              Text('Habit type', style: Theme.of(context).textTheme.labelLarge),
-              const SizedBox(height: 4),
-              SegmentedButton<bool>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Yes/No')),
-                  ButtonSegment(value: true, label: Text('Measurable')),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Spacing.related,
+                children: [
+                  Text('Repeat', style: Theme.of(context).textTheme.labelLarge),
+                  _Weekdays(days, (bit) => setState(() => days ^= bit)),
+                  if (days == 0)
+                    Text(
+                      'Choose at least one day',
+                      style: TextStyle(color: colors.error),
+                    ),
                 ],
-                selected: {measurable},
-                onSelectionChanged: (s) =>
-                    setState(() => measurable = s.single),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Spacing.related,
+                children: [
+                  Text(
+                    'Habit type',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Yes/No')),
+                      ButtonSegment(value: true, label: Text('Measurable')),
+                    ],
+                    selected: {measurable},
+                    onSelectionChanged: (s) =>
+                        setState(() => measurable = s.single),
+                  ),
+                ],
               ),
               if (measurable) ...[
-                const SizedBox(height: 8),
                 Row(
+                  spacing: Spacing.section,
                   children: [
                     Expanded(
                       child: TextField(
@@ -352,7 +390,6 @@ class _ItemEditorState extends State<ItemEditor> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
                         controller: unit,
@@ -373,36 +410,55 @@ class _ItemEditorState extends State<ItemEditor> {
                     style: TextStyle(color: colors.error),
                   ),
               ],
-              if (Reminders.supported)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Reminder'),
-                  secondary: const Icon(Icons.notifications_outlined),
-                  value: reminder,
-                  onChanged: setReminder,
-                ),
-              if (permissionError != null)
-                Text(permissionError!, style: TextStyle(color: colors.error)),
-              Row(
-                spacing: 4,
+            ],
+            if (habit || Reminders.supported) ...[
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Spacing.related,
                 children: [
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: pickTime,
-                      icon: const Icon(Icons.schedule),
-                      label: Text(
-                        minutes == null ? 'Set time' : time.format(context),
-                      ),
+                  if (Reminders.supported)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(habit ? 'Reminder' : 'Set reminder'),
+                      secondary: const Icon(Icons.notifications_outlined),
+                      value: reminder,
+                      onChanged: setReminder,
                     ),
-                  ),
-                  if (minutes != null)
-                    IconButton(
-                      tooltip: 'Clear time',
-                      onPressed: () => setState(() {
-                        minutes = null;
-                        reminder = false;
-                      }),
-                      icon: const Icon(Icons.close),
+                  if (permissionError != null)
+                    Text(
+                      permissionError!,
+                      style: TextStyle(color: colors.error),
+                    ),
+                  if (expired)
+                    Text(
+                      'Choose a future time or turn off the reminder.',
+                      style: TextStyle(color: colors.error),
+                    ),
+                  if (habit || reminder)
+                    Row(
+                      spacing: Spacing.related,
+                      children: [
+                        Expanded(
+                          child: TextButton.icon(
+                            onPressed: pickTime,
+                            icon: const Icon(Icons.schedule),
+                            label: Text(
+                              minutes == null
+                                  ? 'Set time'
+                                  : time.format(context),
+                            ),
+                          ),
+                        ),
+                        if (minutes != null)
+                          IconButton(
+                            tooltip: 'Clear time',
+                            onPressed: () => setState(() {
+                              minutes = null;
+                              reminder = false;
+                            }),
+                            icon: const Icon(Icons.close),
+                          ),
+                      ],
                     ),
                 ],
               ),

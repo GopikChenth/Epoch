@@ -6,15 +6,18 @@ import '../../../platform/storage.dart';
 import '../data/local_planner.dart';
 import '../domain/plan.dart';
 
-final plannerProvider = Provider<Planner>((ref) {
+final databaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase(
     LazyDatabase(
       () async => NativeDatabase.createInBackground(await databaseFile()),
     ),
   );
   ref.onDispose(db.close);
-  return LocalPlanner(db);
+  return db;
 });
+final plannerProvider = Provider<Planner>(
+  (ref) => LocalPlanner(ref.watch(databaseProvider)),
+);
 
 final planProvider = StreamProvider.autoDispose.family<List<Item>, DateTime>(
   (ref, day) => ref.watch(plannerProvider).watch(day),
