@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../domain/habit_history.dart';
+import '../../../shared/haptics.dart';
 
 class HabitCard extends StatelessWidget {
   const HabitCard({
@@ -28,6 +29,7 @@ class HabitCard extends StatelessWidget {
   String get streakUnit => history.options.weeklyGoal == null ? 'day' : 'week';
 
   void showStats(BuildContext context) async {
+    AppHaptics.select();
     final scheduled = List.generate(
       7,
       (i) => monday.add(Duration(days: i)),
@@ -252,6 +254,7 @@ class _HabitCalendarState extends State<_HabitCalendar> {
   // Match the date picker's lower bound. Pages are built only as needed.
   static final firstWeek = DateTime.utc(1, 1, 1);
   int get selectedWeek => _monday(widget.day).difference(firstWeek).inDays ~/ 7;
+  late int visibleWeek = selectedWeek;
   late final _controller = PageController(
     initialPage: selectedWeek,
     keepPage: false,
@@ -262,6 +265,7 @@ class _HabitCalendarState extends State<_HabitCalendar> {
     super.didUpdateWidget(oldWidget);
     if (_monday(oldWidget.day) != _monday(widget.day) &&
         _controller.hasClients) {
+      visibleWeek = selectedWeek;
       _controller.jumpToPage(selectedWeek);
     }
   }
@@ -290,6 +294,10 @@ class _HabitCalendarState extends State<_HabitCalendar> {
         double.infinity,
       ),
       child: PageView.builder(
+        onPageChanged: (week) {
+          if (week != visibleWeek) AppHaptics.select();
+          visibleWeek = week;
+        },
         controller: _controller,
         itemCount: weekCount,
         allowImplicitScrolling: true,

@@ -4,6 +4,7 @@ import '../domain/plan.dart';
 import '../../habits/domain/habit_history.dart';
 import '../../../platform/reminders.dart';
 import '../../../shared/spacing.dart';
+import '../../../shared/haptics.dart';
 
 import '../../../shared/time/day.dart';
 
@@ -54,6 +55,7 @@ Future<void> saveItemDraft(
       options: draft.options,
       recovery: draft.recovery,
     );
+    AppHaptics.confirm();
     if (context.mounted &&
         kind == Kind.habit &&
         !draft.options.scheduled(day)) {
@@ -156,6 +158,7 @@ class _WeekdaysState extends State<_Weekdays>
                       label: label,
                       child: TextButton(
                         onPressed: () {
+                          AppHaptics.select();
                           if (!reduce) {
                             active = index;
                             controller.duration = spring.approximateDuration;
@@ -261,8 +264,10 @@ class _ItemEditorState extends State<ItemEditor> {
                     Recovery.freeze => 'Freeze',
                   }),
                   selected: value == reason,
-                  onSelected: (on) =>
-                      setState(() => changes[recoveryDay] = on ? reason : null),
+                  onSelected: (on) {
+                    AppHaptics.select();
+                    setState(() => changes[recoveryDay] = on ? reason : null);
+                  },
                 ),
             ],
           ),
@@ -298,6 +303,7 @@ class _ItemEditorState extends State<ItemEditor> {
       (!reminder || minutes != null);
 
   Future<void> setReminder(bool value) async {
+    AppHaptics.select();
     if (!value) {
       setState(() => reminder = false);
       return;
@@ -421,9 +427,13 @@ class _ItemEditorState extends State<ItemEditor> {
                       ButtonSegment(value: true, label: Text('Weekly goal')),
                     ],
                     selected: {weekly != null},
-                    onSelectionChanged: (s) => setState(
-                      () => weekly = s.single ? initial.weeklyGoal ?? 3 : null,
-                    ),
+                    onSelectionChanged: (s) {
+                      AppHaptics.select();
+                      setState(
+                        () =>
+                            weekly = s.single ? initial.weeklyGoal ?? 3 : null,
+                      );
+                    },
                   ),
                   if (weekly != null)
                     DropdownButton<int>(
@@ -438,7 +448,11 @@ class _ItemEditorState extends State<ItemEditor> {
                             ),
                           ),
                       ],
-                      onChanged: (v) => setState(() => weekly = v),
+                      onChanged: (v) {
+                        if (v == weekly) return;
+                        AppHaptics.select();
+                        setState(() => weekly = v);
+                      },
                     )
                   else
                     _Weekdays(days, (bit) => setState(() => days ^= bit)),
@@ -464,8 +478,10 @@ class _ItemEditorState extends State<ItemEditor> {
                       ButtonSegment(value: true, label: Text('Measurable')),
                     ],
                     selected: {measurable},
-                    onSelectionChanged: (s) =>
-                        setState(() => measurable = s.single),
+                    onSelectionChanged: (s) {
+                      AppHaptics.select();
+                      setState(() => measurable = s.single);
+                    },
                   ),
                 ],
               ),
@@ -558,6 +574,7 @@ class _ItemEditorState extends State<ItemEditor> {
                           IconButton(
                             tooltip: 'Clear time',
                             onPressed: () => setState(() {
+                              AppHaptics.select();
                               minutes = null;
                               reminder = false;
                             }),

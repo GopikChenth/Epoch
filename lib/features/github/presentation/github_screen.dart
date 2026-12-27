@@ -6,6 +6,7 @@ import '../../../data/database/app_database.dart';
 import '../../today/presentation/today_view_model.dart';
 import '../data/github.dart';
 import '../../../shared/spacing.dart';
+import '../../../shared/haptics.dart';
 
 String _message(Object e) => e is FormatException
     ? e.message
@@ -118,6 +119,7 @@ class _ProjectEditorState extends ConsumerState<ProjectEditor> {
       }
       if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
       await db.into(db.projects).insertOnConflictUpdate(project);
+      AppHaptics.confirm();
       if (mounted) widget.onClose();
     } catch (e) {
       if (mounted) {
@@ -168,7 +170,12 @@ class _ProjectEditorState extends ConsumerState<ProjectEditor> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Private repository'),
             value: private,
-            onChanged: busy ? null : (v) => setState(() => private = v),
+            onChanged: busy
+                ? null
+                : (v) {
+                    AppHaptics.select();
+                    setState(() => private = v);
+                  },
           ),
           TextField(
             enabled: !busy,
@@ -265,6 +272,7 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
       if (remove) {
         ref.read(sessionTokensProvider).remove(p.repo);
         await db.delete(db.projects).delete(p);
+        AppHaptics.remove();
       } else {
         final updated = await _load(
           context,
@@ -276,6 +284,7 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
         );
         if (updated == null) return;
         await db.update(db.projects).replace(updated);
+        if (mounted) AppHaptics.confirm();
       }
     } catch (e) {
       if (mounted) setState(() => error = _message(e));

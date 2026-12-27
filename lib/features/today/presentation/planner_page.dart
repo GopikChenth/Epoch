@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../shared/spacing.dart';
+import '../../../shared/haptics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:expressive_ui_kit/expressive_ui_kit.dart';
 import '../../../shared/time/day.dart';
@@ -39,9 +40,17 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
   DateTime get today => widget.today;
   void select(DateTime date) => widget.select(date);
 
-  Future<void> write(Future<void> Function(Planner) operation) async {
+  Future<void> write(
+    Future<void> Function(Planner) operation, {
+    bool deleting = false,
+  }) async {
     try {
       await operation(ref.read(plannerProvider));
+      if (deleting) {
+        AppHaptics.remove();
+      } else {
+        AppHaptics.confirm();
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -139,7 +148,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       ),
     );
     if (mounted && yes == true) {
-      await write((p) => p.remove(item));
+      await write((p) => p.remove(item), deleting: true);
     }
   }
 

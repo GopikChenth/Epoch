@@ -3,6 +3,7 @@ import 'package:expressive_ui_kit/expressive_ui_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/time/day.dart';
+import '../../../shared/haptics.dart';
 import '../../habits/presentation/habits_screen.dart';
 import '../../tasks/presentation/tasks_screen.dart';
 import '../../github/presentation/github_screen.dart';
@@ -46,7 +47,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   void _selectDate(DateTime date) =>
       setState(() => _selected = date == _today ? null : date);
 
+  int? _destination;
   void _openPage(int index) {
+    _destination = index == _page ? null : index;
     if (_editor != null) _closeEditor();
     if (MediaQuery.disableAnimationsOf(context)) {
       _pages.jumpToPage(index);
@@ -107,6 +110,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               ? colors.onPrimary
               : colors.onPrimaryContainer,
           onPressed: () {
+            AppHaptics.select();
             if (editor == null) {
               setState(() => _editor = (kind: kind, day: day));
             } else {
@@ -131,7 +135,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 excluding: editor != null,
                 child: PageView(
                   controller: _pages,
-                  onPageChanged: (index) => setState(() => _page = index),
+                  onPageChanged: (index) {
+                    if (index != _page &&
+                        (_destination == null || _destination == index)) {
+                      AppHaptics.select();
+                    }
+                    if (_destination == index) _destination = null;
+                    setState(() => _page = index);
+                  },
                   children: [
                     TasksScreen(day: day, today: _today, onSelect: _selectDate),
                     HabitsScreen(
