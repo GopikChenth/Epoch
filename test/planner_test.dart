@@ -1,0 +1,298 @@
+import 'dart:io';
+import 'package:epoch/app/epoch_app.dart';
+import 'package:epoch/features/habits/domain/habit_history.dart';
+import 'package:epoch/features/habits/presentation/habit_card.dart';
+import 'package:epoch/shared/time/day.dart';
+import 'package:drift/native.dart';
+import 'package:epoch/data/database/app_database.dart';
+import 'package:epoch/features/today/data/local_planner.dart';
+import 'package:epoch/features/today/domain/plan.dart';
+import 'package:epoch/features/today/presentation/today_screen.dart';
+import 'package:epoch/features/today/presentation/today_view_model.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('measured totals and streaks respect Monday and Wednesday', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final planner = LocalPlanner(db);
+    final monday = DateTime.utc(2026, 12, 21);
+    final wednesday = monday.add(const Duration(days: 2));
+    await planner.save(
+      Kind.habit,
+      monday,
+      'Read',
+      options: const HabitOptions(
+        weekdays: 5,
+        target: 10,
+        unit: 'pages',
+        description: 'Read before bed',
+      ),
+    );
+    Future<Item> read(DateTime date) async =>
+        (await planner.watch(date).first).single;
+    expect(
+      await planner.watch(monday.add(const Duration(days: 1))).first,
+      isEmpty,
+    );
+    await planner.check(await read(monday), monday, amount: 4.5);
+    final partial = await read(monday);
+    expect(partial.done, isFalse);
+    expect(partial.history!.amounts[monday], 4.5);
+    expect(partial.history!.options.description, 'Read before bed');
+    await planner.check(partial, monday, amount: 10);
+    await planner.check(await read(wednesday), wednesday, amount: 11);
+    final finished = await read(wednesday);
+    expect(finished.history!.streak(wednesday, wednesday), 2);
+    await planner.check(finished, wednesday, amount: 0);
+    expect((await read(wednesday)).done, isFalse);
+  });
+  testWidgets('habit calendar toggles past days without changing today', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final planner = LocalPlanner(db);
+    final today = calendarDay(DateTime.now());
+    final previousMonday = today.subtract(Duration(days: today.weekday + 6));
+    await tester.runAsync(
+      () => planner.save(Kind.habit, previousMonday, 'Read'),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [plannerProvider.overrideWithValue(planner)],
+        child: MaterialApp(home: const TodayScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final calendar = find.descendant(
+      of: find.byType(HabitCard),
+      matching: find.byType(PageView),
+    );
+    final width = tester.getSize(calendar).width;
+    await tester.drag(calendar, Offset(width * .85, 0));
+    await tester.pumpAndSettle();
+    String label(DateTime date) =>
+        const DefaultMaterialLocalizations().formatFullDate(date);
+    expect(find.text(label(today)), findsOneWidget);
+    final visibleMonday = find
+        .descendant(of: calendar, matching: find.text('${previousMonday.day}'))
+        .hitTestable();
+    expect(visibleMonday, findsOneWidget);
+    await tester.drag(calendar, Offset(width * .85, 0));
+    await tester.pumpAndSettle();
+    final beforeStart = previousMonday.subtract(const Duration(days: 7));
+    await tester.tap(
+      find
+          .descendant(of: calendar, matching: find.text('${beforeStart.day}'))
+          .hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark complete'));
+    await tester.pumpAndSettle();
+    final backdated = await planner.watch(beforeStart).first;
+    expect(backdated.single.done, isTrue);
+    expect(backdated.single.history!.firstDay, beforeStart);
+    for (final offset in [1, 2, 0, 1]) {
+      final date = beforeStart.add(Duration(days: offset));
+      await tester.tap(
+        find
+            .descendant(of: calendar, matching: find.text('${date.day}'))
+            .hitTestable(),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect((await planner.watch(today).first).single.history!.completed, {
+      beforeStart.add(const Duration(days: 2)),
+    });
+    expect(find.text(label(today)), findsOneWidget);
+    expect(find.byTooltip('Complete Read'), findsOneWidget);
+    await tester.drag(calendar, Offset(-width * .85, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(visibleMonday);
+    await tester.pumpAndSettle();
+    expect(find.text(label(today)), findsOneWidget);
+    expect((await planner.watch(previousMonday).first).single.done, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  test('v1 habits and checks survive adding optional habit times', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (sqlite) {
+          sqlite.execute(
+            'CREATE TABLE habits(id INTEGER PRIMARY KEY, title TEXT, first_day INTEGER)',
+          );
+          sqlite.execute(
+            'CREATE TABLE habit_logs(habit INTEGER, day INTEGER, PRIMARY KEY(habit,day))',
+          );
+          sqlite.execute(
+            'CREATE TABLE tasks(id INTEGER PRIMARY KEY, title TEXT, day INTEGER, done INTEGER)',
+          );
+          sqlite.execute("INSERT INTO habits VALUES(1,'Read',0)");
+          sqlite.execute('INSERT INTO habit_logs VALUES(1,0)');
+          sqlite.execute('PRAGMA user_version = 1');
+        },
+      ),
+    );
+    addTearDown(db.close);
+    final plan = LocalPlanner(db);
+    final date = DateTime.utc(1970);
+    final original = (await plan.watch(date).first).single;
+    expect(original.history!.timeMinutes, isNull);
+    expect(original.done, isTrue);
+    await plan.save(
+      Kind.habit,
+      date,
+      original.title,
+      id: original.id,
+      timeMinutes: 120,
+    );
+    final updated = (await plan.watch(date).first).single;
+    expect(updated.history!.timeMinutes, 120);
+    expect(updated.done, isTrue);
+  });
+  test(
+    'habits repeat, tasks stay dated and progress survives restart',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('epoch_test');
+      final file = File('${dir.path}/test.db');
+      final day = DateTime.utc(2026, 12, 31);
+      final next = day.add(const Duration(days: 1));
+      var db = AppDatabase(NativeDatabase(file));
+      addTearDown(() async {
+        await db.close();
+        await file.delete();
+        await dir.delete();
+      });
+      var p = LocalPlanner(db);
+      await p.save(Kind.habit, day, 'Read', timeMinutes: 90);
+      await p.save(Kind.task, day, 'Shop');
+      final yesterday = day.subtract(const Duration(days: 1));
+      for (final i in await p.watch(day).first) {
+        await p.check(i, day);
+      }
+      await p.check((await p.watch(day).first).first, yesterday);
+      await db.close();
+      db = AppDatabase(NativeDatabase(file));
+      p = LocalPlanner(db);
+      final items = await p.watch(day).first;
+      expect(items.length, 2);
+      expect(items.first.history!.timeMinutes, 90);
+      expect(items.first.history!.streak(next, next), 2);
+      final past = (await p.watch(yesterday).first).single;
+      expect(past.done, isTrue);
+      await p.check(past, yesterday);
+      expect((await p.watch(yesterday).first).single.done, isFalse);
+      expect((await p.watch(day).first).first.done, isTrue);
+      expect(items.every((i) => i.done), isTrue);
+      expect((await p.watch(next).first).single.done, isFalse);
+      expect(
+        await p.watch(yesterday.subtract(const Duration(days: 1))).first,
+        isEmpty,
+      );
+      await p.remove(items.first);
+      expect(await db.select(db.habitLogs).get(), isEmpty);
+    },
+  );
+
+  for (final width in [320.0, 1150.0]) {
+    testWidgets('add and check a habit at width $width', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 850);
+      addTearDown(tester.view.reset);
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [plannerProvider.overrideWithValue(LocalPlanner(db))],
+          child: MaterialApp(
+            theme: epochTheme(width < 800 ? Brightness.light : Brightness.dark),
+            home: const TodayScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add a habit'));
+      await tester.pumpAndSettle();
+      final monday = find.byTooltip('Monday');
+      final start = tester.getRect(monday);
+      await tester.tap(monday);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.getRect(monday).top, lessThan(start.top));
+      expect(tester.getRect(monday).width, greaterThan(start.width));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(monday), start);
+      await tester.tap(monday);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('title')), 'Read');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Read'), findsOneWidget);
+      await tester.tap(find.byTooltip('Complete Read'));
+      await tester.pumpAndSettle();
+      expect(find.text('1/1'), findsOneWidget);
+      await tester.tap(find.byTooltip('Stats for Read'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 day'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      final fab = find.byType(FloatingActionButton);
+      expect(tester.getSize(fab), const Size.square(56));
+      final fabPosition = tester.getCenter(fab);
+      expect(
+        find.widgetWithText(NavigationDestination, 'Tasks'),
+        findsOneWidget,
+      );
+      await tester.tap(fab);
+      await tester.pumpAndSettle();
+      expect(find.text('Add habit'), findsOneWidget);
+      final close = find.widgetWithIcon(FloatingActionButton, Icons.add);
+      expect(tester.getCenter(close), fabPosition);
+      expect(
+        tester.widget<FloatingActionButton>(close).tooltip,
+        'Close add window',
+      );
+      expect(
+        tester
+            .widget<AnimatedRotation>(
+              find.descendant(
+                of: close,
+                matching: find.byType(AnimatedRotation),
+              ),
+            )
+            .turns,
+        .125,
+      );
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.text('Add habit'), findsNothing);
+      await tester.drag(find.text('Habits').first, Offset(width * .75, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(fab, findsOneWidget);
+      expect(tester.getCenter(fab), fabPosition);
+      await tester.pumpAndSettle();
+      expect(find.text('Read'), findsNothing);
+      expect(tester.getCenter(fab), fabPosition);
+      await tester.tap(find.byTooltip('Add a task'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Shop');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('0/1'), findsOneWidget);
+      expect(find.text('Shop'), findsOneWidget);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Habits'));
+      await tester.pumpAndSettle();
+      expect(find.text('Shop'), findsNothing);
+      expect(find.text('1/1'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+  }
+}

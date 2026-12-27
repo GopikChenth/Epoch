@@ -1,0 +1,319 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:expressive_ui_kit/expressive_ui_kit.dart';
+import '../../../shared/time/day.dart';
+import '../domain/plan.dart';
+import 'item_editor.dart';
+import 'today_view_model.dart';
+
+typedef PlannerListBuilder =
+    Widget Function(
+      List<Item> items, {
+      required void Function(Item item, [DateTime? date]) onToggle,
+      required ValueChanged<Item> onEdit,
+      required ValueChanged<Item> onDelete,
+    });
+
+class PlannerPage extends ConsumerStatefulWidget {
+  const PlannerPage({
+    super.key,
+    required this.kind,
+    required this.day,
+    required this.today,
+    required this.select,
+    required this.buildList,
+  });
+
+  final Kind kind;
+  final DateTime day, today;
+  final ValueChanged<DateTime> select;
+  final PlannerListBuilder buildList;
+
+  @override
+  ConsumerState<PlannerPage> createState() => _PlannerPageState();
+}
+
+class _PlannerPageState extends ConsumerState<PlannerPage> {
+  DateTime get day => widget.day;
+  DateTime get today => widget.today;
+  void select(DateTime date) => widget.select(date);
+
+  Future<void> write(Future<void> Function(Planner) operation) async {
+    try {
+      await operation(ref.read(plannerProvider));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save changes. Please try again.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> edit(Item item) => openItemEditor(
+    context,
+    planner: ref.read(plannerProvider),
+    kind: item.kind,
+    day: day,
+    item: item,
+  );
+
+  Future<void> toggle(Item item, [DateTime? selected]) async {
+    final date = selected ?? day;
+    final history = item.history;
+    final goal = history?.options.target;
+    if (history == null || goal == null) {
+      await write((p) => p.check(item, date));
+      return;
+    }
+    final previous =
+        history.amounts[date] ??
+        (history.completed.contains(date) ? goal : 0.0);
+    double? amount = previous > 0 ? previous : null;
+    final result = await showDialog<double>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          scrollable: true,
+          title: Text(item.title),
+          content: TextFormField(
+            initialValue: amount?.toString(),
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Daily total',
+              suffixText: history.options.unit,
+              helperText: 'Goal · ${history.options.format(goal)}',
+            ),
+            onChanged: (s) =>
+                refresh(() => amount = double.tryParse(s.replaceAll(',', '.'))),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel'),
+            ),
+            if (previous > 0)
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, 0.0),
+                child: const Text('Clear'),
+              ),
+            FilledButton(
+              onPressed: amount?.isFinite == true && amount! >= 0
+                  ? () => Navigator.pop(dialog, amount)
+                  : null,
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && result != null) {
+      await write((p) => p.check(item, date, amount: result));
+    }
+  }
+
+  Future<void> remove(Item item) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete ${item.kind.name}?'),
+        content: Text(
+          item.kind == Kind.habit
+              ? 'This removes “${item.title}” and all its daily checkmarks.'
+              : 'Remove “${item.title}” from your plan?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && yes == true) {
+      await write((p) => p.remove(item));
+    }
+  }
+
+  Future<void> pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: day,
+      firstDate: DateTime(1),
+      lastDate: DateTime(9999, 12, 31),
+    );
+    if (mounted && picked != null) {
+      select(calendarDay(picked));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dates = MaterialLocalizations.of(context);
+    final kind = widget.kind;
+    final habit = kind == Kind.habit;
+    final plan = ref
+        .watch(planProvider(day))
+        .whenData(
+          (entries) => entries.where((entry) => entry.kind == kind).toList(),
+        );
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final items = plan.value ?? [];
+    final done = items.where((e) => e.done).length;
+    final wide = MediaQuery.sizeOf(context).width >= 800;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: CustomScrollView(
+              key: PageStorageKey(kind),
+              slivers: [
+                SliverAppBar(
+                  pinned: true,
+                  centerTitle: false,
+                  title: Text(
+                    dates.formatMonthYear(day),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  actions: [
+                    if (day != today)
+                      TextButton(
+                        onPressed: () => select(today),
+                        child: const Text('Today'),
+                      ),
+                    MEIconButton(
+                      tooltip: 'Choose date',
+                      icon: const Icon(Icons.calendar_month_outlined),
+                      onPressed: pickDate,
+                      width: MEIconButtonWidth.wide,
+                    ),
+                    const SizedBox(width: 16),
+                  ],
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(16, wide ? 32 : 20, 16, 120),
+                  sliver: SliverList.list(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  habit ? 'Habits' : 'Tasks',
+                                  style: theme.textTheme.displayLarge!.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -2,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  dates.formatFullDate(day),
+                                  style: theme.textTheme.bodyLarge!.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (items.isNotEmpty)
+                            Semantics(
+                              label: '$done of ${items.length} complete',
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  TweenAnimationBuilder<double>(
+                                    duration:
+                                        MediaQuery.disableAnimationsOf(context)
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 450),
+                                    curve: Curves.easeOutCubic,
+                                    tween: Tween(end: done / items.length),
+                                    builder: (_, value, _) => TickerMode(
+                                      enabled: false,
+                                      child: MECircularProgressIndicator(
+                                        value: value,
+                                        size: 88,
+                                        waves: 8,
+                                        amplitude: 1.4,
+                                        strokeWidth: 6,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '$done/${items.length}',
+                                    style: theme.textTheme.titleLarge!.copyWith(
+                                      color: colors.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      plan.when(
+                        loading: () => const LinearProgressIndicator(),
+                        error: (_, _) => TextButton(
+                          onPressed: () => ref.invalidate(planProvider(day)),
+                          child: const Text('Could not load plan. Retry'),
+                        ),
+                        data: (entries) {
+                          if (entries.isEmpty) {
+                            return Padding(
+                              padding: EdgeInsets.only(top: wide ? 64 : 32),
+                              child: Column(
+                                children: [
+                                  ExpressiveIconContainer(
+                                    size: 112,
+                                    shape: ExpressiveShape.cookie9Sided,
+                                    backgroundColor: colors.tertiaryContainer,
+                                    child: Icon(
+                                      Icons.event_available_rounded,
+                                      size: 52,
+                                      color: colors.onTertiaryContainer,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 24),
+                                  Text(
+                                    habit
+                                        ? 'No habits for this day'
+                                        : 'No tasks for this day',
+                                    style: theme.textTheme.headlineSmall,
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+                          return widget.buildList(
+                            entries,
+                            onToggle: toggle,
+                            onEdit: edit,
+                            onDelete: remove,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

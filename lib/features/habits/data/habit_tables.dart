@@ -1,0 +1,22 @@
+import 'package:drift/drift.dart';
+
+class Habits extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text()();
+  DateTimeColumn get firstDay => dateTime()();
+  IntColumn get timeMinutes => integer().nullable()();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  IntColumn get weekdays => integer().withDefault(const Constant(127))();
+  RealColumn get target => real().nullable()();
+  TextColumn get unit => text().withDefault(const Constant(''))();
+  BoolColumn get reminder => boolean().withDefault(const Constant(false))();
+}
+
+class HabitLogs extends Table {
+  IntColumn get habit =>
+      integer().references(Habits, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get day => dateTime()();
+  RealColumn get amount => real().nullable()();
+  @override
+  Set<Column> get primaryKey => {habit, day};
+}

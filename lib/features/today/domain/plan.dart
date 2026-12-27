@@ -1,0 +1,25 @@
+import '../../habits/domain/habit_history.dart';
+
+enum Kind { habit, task }
+
+typedef Item = ({
+  int id,
+  String title,
+  bool done,
+  Kind kind,
+  HabitHistory? history,
+});
+
+abstract interface class Planner {
+  Stream<List<Item>> watch(DateTime day);
+  Future<void> save(
+    Kind kind,
+    DateTime day,
+    String title, {
+    int? id,
+    int? timeMinutes,
+    HabitOptions options = const HabitOptions(),
+  });
+  Future<void> check(Item item, DateTime day, {double? amount});
+  Future<void> remove(Item item);
+}

@@ -1,0 +1,237 @@
+import 'dart:async';
+import 'package:expressive_ui_kit/expressive_ui_kit.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../shared/time/day.dart';
+import '../../habits/presentation/habits_screen.dart';
+import '../../tasks/presentation/tasks_screen.dart';
+import '../domain/plan.dart';
+import 'item_editor.dart';
+import 'today_view_model.dart';
+
+class TodayScreen extends ConsumerStatefulWidget {
+  const TodayScreen({super.key});
+
+  @override
+  ConsumerState<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends ConsumerState<TodayScreen> {
+  int _page = 1;
+  ({Kind kind, DateTime day})? _editor;
+  final _pages = PageController(initialPage: 1);
+  DateTime _today = calendarDay(DateTime.now());
+  DateTime? _selected;
+  late final Timer _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(seconds: 20), (_) {
+      final now = calendarDay(DateTime.now());
+      if (now != _today) {
+        setState(() => _today = now);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _selectDate(DateTime date) =>
+      setState(() => _selected = date == _today ? null : date);
+
+  void _openPage(int index) {
+    if (_editor != null) _closeEditor();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(index);
+    } else {
+      _pages.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _closeEditor() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _editor = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final day = _selected ?? _today;
+    final kind = _page == 0 ? Kind.task : Kind.habit;
+    final editor = _editor;
+    final motion = METheme.of(context).motion;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final spatial = motion.defaultSpatial;
+    final effects = motion.defaultEffects;
+    final duration = spatial.approximateDuration;
+    final colors = Theme.of(context).colorScheme;
+    return PopScope(
+      canPop: editor == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _editor != null) _closeEditor();
+      },
+      child: Scaffold(
+        floatingActionButton: FloatingActionButton(
+          tooltip: editor != null
+              ? 'Close add window'
+              : kind == Kind.task
+              ? 'Add a task'
+              : 'Add a habit',
+          elevation: 0,
+          hoverElevation: 0,
+          focusElevation: 0,
+          highlightElevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(editor == null ? 16 : 28),
+          ),
+          backgroundColor: editor == null
+              ? colors.primary
+              : colors.primaryContainer,
+          foregroundColor: editor == null
+              ? colors.onPrimary
+              : colors.onPrimaryContainer,
+          onPressed: () {
+            if (editor == null) {
+              setState(() => _editor = (kind: kind, day: day));
+            } else {
+              _closeEditor();
+            }
+          },
+          child: AnimatedRotation(
+            turns: editor == null ? 0 : .125,
+            duration: reducedMotion
+                ? Duration.zero
+                : motion.fastSpatial.approximateDuration,
+            curve: motion.fastSpatial.curve,
+            child: const Icon(Icons.add),
+          ),
+        ),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            ExcludeFocus(
+              excluding: editor != null,
+              child: ExcludeSemantics(
+                excluding: editor != null,
+                child: PageView(
+                  controller: _pages,
+                  onPageChanged: (index) => setState(() => _page = index),
+                  children: [
+                    TasksScreen(day: day, today: _today, onSelect: _selectDate),
+                    HabitsScreen(
+                      day: day,
+                      today: _today,
+                      onSelect: _selectDate,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (editor != null)
+              ModalBarrier(
+                color: colors.scrim.withValues(alpha: .25),
+                dismissible: true,
+                semanticsLabel: 'Close add window',
+                onDismiss: _closeEditor,
+              ),
+            IgnorePointer(
+              ignoring: editor == null,
+              child: ExcludeSemantics(
+                excluding: editor == null,
+                child: AnimatedSwitcher(
+                  duration: reducedMotion ? Duration.zero : duration,
+                  transitionBuilder: (child, animation) {
+                    final fade = Interval(
+                      0,
+                      (effects.approximateDuration.inMicroseconds /
+                              duration.inMicroseconds)
+                          .clamp(0.0, 1.0),
+                      curve: effects.curve,
+                    );
+                    final expansion = spatial.curve;
+                    return AnimatedBuilder(
+                      animation: animation,
+                      child: child,
+                      builder: (context, child) {
+                        final closing =
+                            animation.status == AnimationStatus.reverse;
+                        final elapsed = closing
+                            ? 1 - animation.value
+                            : animation.value;
+                        final scale = closing
+                            ? 1 - expansion.transform(elapsed)
+                            : expansion.transform(elapsed);
+                        final opacity = closing
+                            ? 1 - fade.transform(elapsed)
+                            : fade.transform(elapsed);
+                        // Anchor the editor at the center of the standard 56dp FAB.
+                        const center = kFloatingActionButtonMargin + 28;
+                        final rtl =
+                            Directionality.of(context) == TextDirection.rtl;
+                        return Opacity(
+                          opacity: opacity.clamp(0.0, 1.0),
+                          child: Transform.scale(
+                            alignment: AlignmentDirectional.bottomEnd,
+                            origin: Offset(rtl ? center : -center, -center),
+                            scale: scale.clamp(0.0, double.infinity),
+                            child: child,
+                          ),
+                        );
+                      },
+                    );
+                  },
+                  child: editor == null
+                      ? null
+                      : MediaQuery.removeViewInsets(
+                          context: context,
+                          removeBottom: true,
+                          child: ItemEditor(
+                            kind: editor.kind,
+                            day: editor.day,
+                            onCancel: _closeEditor,
+                            onSubmit: (draft) async {
+                              if (_editor == null) return;
+                              final planner = ref.read(plannerProvider);
+                              _closeEditor();
+                              await saveItemDraft(
+                                context,
+                                planner: planner,
+                                kind: editor.kind,
+                                day: editor.day,
+                                draft: draft,
+                              );
+                            },
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _page,
+          onDestinationSelected: _openPage,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.checklist_rounded),
+              label: 'Tasks',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.repeat_rounded),
+              label: 'Habits',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

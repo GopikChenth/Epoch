@@ -1,0 +1,432 @@
+import 'package:expressive_ui_kit/expressive_ui_kit.dart' show METheme;
+import 'package:flutter/material.dart';
+import '../domain/plan.dart';
+import '../../habits/domain/habit_history.dart';
+import '../../../platform/reminders.dart';
+
+typedef ItemDraft = ({String title, int? timeMinutes, HabitOptions options});
+
+Future<void> openItemEditor(
+  BuildContext context, {
+  required Planner planner,
+  required Kind kind,
+  required DateTime day,
+  Item? item,
+}) async {
+  final draft = await showDialog<ItemDraft>(
+    context: context,
+    builder: (_) => ItemEditor(kind: kind, day: day, item: item),
+  );
+  if (!context.mounted || draft == null) return;
+  await saveItemDraft(
+    context,
+    planner: planner,
+    kind: kind,
+    day: day,
+    draft: draft,
+    item: item,
+  );
+}
+
+Future<void> saveItemDraft(
+  BuildContext context, {
+  required Planner planner,
+  required Kind kind,
+  required DateTime day,
+  required ItemDraft draft,
+  Item? item,
+}) async {
+  try {
+    await planner.save(
+      kind,
+      day,
+      draft.title,
+      id: item?.id,
+      timeMinutes: draft.timeMinutes,
+      options: draft.options,
+    );
+    if (context.mounted &&
+        kind == Kind.habit &&
+        !draft.options.scheduled(day)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Habit saved for the selected weekdays.')),
+      );
+    }
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save changes. Please try again.'),
+        ),
+      );
+    }
+  }
+}
+
+class _Weekdays extends StatefulWidget {
+  const _Weekdays(this.days, this.onToggle);
+  final int days;
+  final ValueChanged<int> onToggle;
+
+  @override
+  State<_Weekdays> createState() => _WeekdaysState();
+}
+
+class _WeekdaysState extends State<_Weekdays>
+    with SingleTickerProviderStateMixin {
+  static const labels = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+  late final controller = AnimationController(vsync: this);
+  int active = -1;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final spring = METheme.of(context).motion.fastSpatial;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final t = controller.value;
+        final pulse = reduce
+            ? 0.0
+            : t < .16
+            ? Curves.easeOutCubic.transform(t / .16)
+            : 1 - spring.curve.transform((t - .16) / .84);
+        return Row(
+          spacing: 4,
+          children: List.generate(labels.length, (index) {
+            final label = labels[index];
+            final bit = 1 << index;
+            final selected = widget.days & bit != 0;
+            final distance = (index - active).abs();
+            final weight = distance == 0
+                ? 24
+                : distance == 1
+                ? -12
+                : 0;
+            return Expanded(
+              flex: (100 + weight * pulse).round(),
+              child: Transform.translate(
+                offset: Offset(0, distance == 0 ? -4 * pulse : 0),
+                child: Tooltip(
+                  message: label,
+                  child: Semantics(
+                    selected: selected,
+                    label: label,
+                    child: TextButton(
+                      onPressed: () {
+                        if (!reduce) {
+                          active = index;
+                          controller.duration = spring.approximateDuration;
+                          controller.forward(from: 0);
+                        }
+                        widget.onToggle(bit);
+                      },
+                      style: TextButton.styleFrom(
+                        animationDuration: reduce
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        shape: selected
+                            ? const StarBorder.polygon(
+                                sides: 5,
+                                pointRounding: .5,
+                              )
+                            : RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 36),
+                        backgroundColor: selected
+                            ? colors.primary
+                            : colors.surfaceContainerHighest,
+                        foregroundColor: selected
+                            ? colors.onPrimary
+                            : colors.onSurfaceVariant,
+                      ),
+                      child: Text(label[0]),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+        );
+      },
+    );
+  }
+}
+
+class ItemEditor extends StatefulWidget {
+  const ItemEditor({
+    super.key,
+    required this.kind,
+    required this.day,
+    this.item,
+    this.onSubmit,
+    this.onCancel,
+  });
+  final Kind kind;
+  final DateTime day;
+  final Item? item;
+  final ValueChanged<ItemDraft>? onSubmit;
+  final VoidCallback? onCancel;
+  @override
+  State<ItemEditor> createState() => _ItemEditorState();
+}
+
+class _ItemEditorState extends State<ItemEditor> {
+  late final initial = widget.item?.history?.options ?? const HabitOptions();
+  late final description = TextEditingController(text: initial.description);
+  late final target = TextEditingController(text: initial.target?.toString());
+  late final unit = TextEditingController(text: initial.unit);
+  late int days = initial.weekdays;
+  late bool measurable = initial.target != null;
+  late bool reminder = initial.reminder;
+  String? permissionError;
+  double? get goal => double.tryParse(target.text.trim().replaceAll(',', '.'));
+  bool get valid =>
+      input.text.trim().isNotEmpty &&
+      days != 0 &&
+      (!measurable || (goal?.isFinite == true && goal! > 0)) &&
+      (!reminder || minutes != null);
+
+  Future<void> setReminder(bool value) async {
+    if (!value) {
+      setState(() => reminder = false);
+      return;
+    }
+    if (minutes == null) await pickTime();
+    if (!mounted || minutes == null) return;
+    final allowed = await Reminders.request();
+    if (!mounted) return;
+    setState(() {
+      reminder = allowed;
+      permissionError = allowed
+          ? null
+          : 'Enable notifications for Epoch in Android settings.';
+    });
+  }
+
+  late final input = TextEditingController(text: widget.item?.title);
+  late int? minutes = widget.item?.history?.timeMinutes;
+  TimeOfDay get time => TimeOfDay(hour: minutes! ~/ 60, minute: minutes! % 60);
+
+  Future<void> pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: minutes == null ? TimeOfDay.now() : time,
+    );
+    if (mounted && picked != null) {
+      setState(() => minutes = picked.hour * 60 + picked.minute);
+    }
+  }
+
+  @override
+  void dispose() {
+    input.dispose();
+    description.dispose();
+    unit.dispose();
+    target.dispose();
+    super.dispose();
+  }
+
+  void submit() {
+    if (valid) {
+      final draft = (
+        title: input.text.trim(),
+        timeMinutes: minutes,
+        options: HabitOptions(
+          description: description.text.trim(),
+          weekdays: days,
+          target: measurable ? goal : null,
+          unit: measurable ? unit.text.trim() : '',
+          reminder: reminder,
+        ),
+      );
+      if (widget.onSubmit case final onSubmit?) {
+        onSubmit(draft);
+      } else {
+        Navigator.pop(context, draft);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final habit = widget.kind == Kind.habit;
+    final colors = Theme.of(context).colorScheme;
+    final date = MaterialLocalizations.of(context).formatMediumDate(widget.day);
+    return AlertDialog(
+      contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      alignment: widget.onSubmit == null
+          ? null
+          : AlignmentDirectional.bottomEnd,
+      insetPadding: widget.onSubmit == null
+          ? null
+          : const EdgeInsets.fromLTRB(16, 16, 16, 84),
+      scrollable: true,
+      title: Text(
+        '${widget.item == null ? 'Add' : 'Edit'} ${widget.kind.name}',
+      ),
+      content: SizedBox(
+        width: 350,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const ValueKey('title'),
+              controller: input,
+              autofocus: widget.onSubmit == null,
+              maxLength: 80,
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => submit(),
+              decoration: InputDecoration(
+                labelText: 'Title',
+                counterText: '',
+                hintText: habit ? 'Read 10 pages' : 'Pick up groceries',
+              ),
+            ),
+            if (habit) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: description,
+                maxLines: 2,
+                minLines: 1,
+                maxLength: 500,
+                decoration: const InputDecoration(
+                  labelText: 'Description',
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Repeat', style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 4),
+              _Weekdays(days, (bit) => setState(() => days ^= bit)),
+              if (days == 0)
+                Text(
+                  'Choose at least one day',
+                  style: TextStyle(color: colors.error),
+                ),
+              const SizedBox(height: 8),
+              Text('Habit type', style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 4),
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Yes/No')),
+                  ButtonSegment(value: true, label: Text('Measurable')),
+                ],
+                selected: {measurable},
+                onSelectionChanged: (s) =>
+                    setState(() => measurable = s.single),
+              ),
+              if (measurable) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: target,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Daily goal',
+                          hintText: '8',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: unit,
+                        maxLength: 20,
+                        decoration: const InputDecoration(
+                          labelText: 'Unit',
+                          hintText: 'glasses',
+                          counterText: '',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (target.text.isNotEmpty &&
+                    (goal?.isFinite != true || goal! <= 0))
+                  Text(
+                    'Enter a positive goal',
+                    style: TextStyle(color: colors.error),
+                  ),
+              ],
+              if (Reminders.supported)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Reminder'),
+                  secondary: const Icon(Icons.notifications_outlined),
+                  value: reminder,
+                  onChanged: setReminder,
+                ),
+              if (permissionError != null)
+                Text(permissionError!, style: TextStyle(color: colors.error)),
+              Row(
+                spacing: 4,
+                children: [
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: pickTime,
+                      icon: const Icon(Icons.schedule),
+                      label: Text(
+                        minutes == null ? 'Set time' : time.format(context),
+                      ),
+                    ),
+                  ),
+                  if (minutes != null)
+                    IconButton(
+                      tooltip: 'Clear time',
+                      onPressed: () => setState(() {
+                        minutes = null;
+                        reminder = false;
+                      }),
+                      icon: const Icon(Icons.close),
+                    ),
+                ],
+              ),
+            ],
+            Text(
+              habit
+                  ? (widget.item == null
+                        ? 'Starts $date'
+                        : 'Changes apply to every day')
+                  : 'Only on $date',
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: widget.onCancel ?? () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: valid ? submit : null,
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}

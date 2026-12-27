@@ -1,0 +1,51 @@
+package com.epoch.epoch
+
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
+
+import io.flutter.embedding.android.FlutterActivity
+
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    private var pending: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 732) {
+            pending?.success(results.firstOrNull() == PackageManager.PERMISSION_GRANTED && HabitReminder.enabled(this))
+            pending = null
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "epoch/reminders")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "request" -> {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            if (pending != null) result.success(false)
+                            else {
+                                pending = result
+                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 732)
+                            }
+                        } else result.success(HabitReminder.enabled(this))
+                    }
+                    "update" -> {
+                        HabitReminder.update(this, call.arguments as Map<*, *>)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "epoch/storage")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "directory") result.success(filesDir.absolutePath)
+                else result.notImplemented()
+            }
+    }
+}
