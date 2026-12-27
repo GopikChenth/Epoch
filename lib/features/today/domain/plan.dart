@@ -12,6 +12,7 @@ typedef Item = ({
 });
 
 abstract interface class Planner {
+  Stream<List<HabitHistory>> watchHabits(DateTime today);
   Stream<List<Item>> watch(DateTime day);
   Future<void> save(
     Kind kind,

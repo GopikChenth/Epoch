@@ -3,7 +3,7 @@ import '../../../shared/spacing.dart';
 import '../../../shared/haptics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:expressive_ui_kit/expressive_ui_kit.dart';
-import '../../../shared/time/day.dart';
+import '../../analytics/presentation/analytics_sheet.dart';
 import '../domain/plan.dart';
 import 'item_editor.dart';
 import 'today_view_model.dart';
@@ -152,18 +152,6 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     }
   }
 
-  Future<void> pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: day,
-      firstDate: DateTime(1),
-      lastDate: DateTime(9999, 12, 31),
-    );
-    if (mounted && picked != null) {
-      select(calendarDay(picked));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final dates = MaterialLocalizations.of(context);
@@ -203,9 +191,9 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                         child: const Text('Today'),
                       ),
                     MEIconButton(
-                      tooltip: 'Choose date',
-                      icon: const Icon(Icons.calendar_month_outlined),
-                      onPressed: pickDate,
+                      tooltip: 'Habit analytics',
+                      icon: const Icon(Icons.donut_large_rounded),
+                      onPressed: () => showAnalytics(context, today),
                       width: MEIconButtonWidth.wide,
                     ),
                     const SizedBox(width: 16),

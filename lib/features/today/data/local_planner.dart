@@ -9,7 +9,18 @@ class LocalPlanner implements Planner {
   final AppDatabase db;
 
   @override
-  Stream<List<Item>> watch(DateTime day) => db
+  Stream<List<Item>> watch(DateTime day) => _items(day, 1 << (day.weekday - 1));
+
+  @override
+  Stream<List<HabitHistory>> watchHabits(DateTime today) =>
+      _items(today, 127).map(
+        (items) => [
+          for (final item in items)
+            if (item.history != null) item.history!,
+        ],
+      );
+
+  Stream<List<Item>> _items(DateTime day, int weekdayMask) => db
       .customSelect(
         '''SELECT h.id, h.title, 0 AS done, 0 AS kind, h.first_day, h.time_minutes, l.day AS logged,
  h.description, h.weekdays, h.target, h.unit, h.reminder, l.amount, h.weekly_goal, l.recovery
@@ -17,10 +28,7 @@ class LocalPlanner implements Planner {
  WHERE h.first_day <= ?1 AND (h.weekly_goal IS NOT NULL OR (h.weekdays & ?2) != 0)
  UNION ALL SELECT id, title, done, 1, NULL, reminder_minutes, NULL, NULL, NULL, NULL, NULL, NULL, NULL,NULL,NULL FROM tasks WHERE day = ?1
  ORDER BY kind, id''',
-        variables: [
-          Variable.withDateTime(day),
-          Variable.withInt(1 << (day.weekday - 1)),
-        ],
+        variables: [Variable.withDateTime(day), Variable.withInt(weekdayMask)],
         readsFrom: {db.habits, db.habitLogs, db.tasks},
       )
       .watch()
