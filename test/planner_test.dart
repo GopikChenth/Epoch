@@ -502,8 +502,13 @@ void main() {
       expect(find.text('1/1'), findsOneWidget);
       await tester.tap(find.byTooltip('Stats for Read'));
       await tester.pumpAndSettle();
-      expect(find.text('1 day'), findsOneWidget);
-      await tester.tapAt(const Offset(10, 10));
+      expect(find.text('1 day'), findsNWidgets(2));
+      expect(find.text('Total completions'), findsOneWidget);
+      expect(find.text('Consistency'), findsOneWidget);
+      expect(find.text('Weekly progress'), findsOneWidget);
+      expect(find.byTooltip('Edit habit'), findsOneWidget);
+      expect(find.byTooltip('Delete habit'), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
       final fab = find.byType(FloatingActionButton);
       expect(tester.getSize(fab), const Size.square(56));

@@ -38,7 +38,11 @@ class HabitHistory {
   final Set<DateTime> completed;
 
   // Leave today's streak intact until the day ends.
-  int streak(DateTime day, DateTime today) {
+  int streak(DateTime day, DateTime today) => _runs(day, today).first;
+  int bestStreak(DateTime today) =>
+      _runs(today, today).reduce((a, b) => a > b ? a : b);
+
+  Iterable<int> _runs(DateTime day, DateTime today) sync* {
     var cursor = day.isAfter(today) ? today : day;
     const step = Duration(days: 1);
     if (options.weeklyGoal case final goal?) {
@@ -56,11 +60,13 @@ class HabitHistory {
           weeks++;
         } else if (done + excused < goal &&
             monday.add(const Duration(days: 6)).isBefore(today)) {
-          break;
+          yield weeks;
+          weeks = 0;
         }
         monday = monday.subtract(const Duration(days: 7));
       }
-      return weeks;
+      yield weeks;
+      return;
     }
     if (cursor == today && !completed.contains(cursor)) {
       cursor = cursor.subtract(step);
@@ -68,11 +74,15 @@ class HabitHistory {
     var count = 0;
     while (!cursor.isBefore(firstDay)) {
       if (options.scheduled(cursor) && !recovery.containsKey(cursor)) {
-        if (!completed.contains(cursor)) break;
-        count++;
+        if (!completed.contains(cursor)) {
+          yield count;
+          count = 0;
+        } else {
+          count++;
+        }
       }
       cursor = cursor.subtract(step);
     }
-    return count;
+    yield count;
   }
 }

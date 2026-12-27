@@ -5,22 +5,30 @@ import '../../../shared/haptics.dart';
 import '../../today/presentation/today_view_model.dart';
 import '../../habits/domain/habit_history.dart';
 import '../domain/habit_analytics.dart';
+import 'consistency_donut.dart';
+import 'weekly_calendar.dart';
+
+typedef HabitScope = ({int id, String title, DateTime day});
 
 final _histories = StreamProvider.autoDispose
     .family<List<HabitHistory>, DateTime>(
       (ref, today) => ref.watch(plannerProvider).watchHabits(today),
     );
 
-void showAnalytics(BuildContext context, DateTime today) {
+Future<String?> showAnalytics(
+  BuildContext context,
+  DateTime today, {
+  HabitScope? habit,
+}) {
   AppHaptics.select();
   final duration = MediaQuery.disableAnimationsOf(context)
       ? Duration.zero
       : const Duration(milliseconds: 320);
-  Navigator.of(context).push(
-    PageRouteBuilder<void>(
+  return Navigator.of(context).push(
+    PageRouteBuilder<String>(
       transitionDuration: duration,
       reverseTransitionDuration: duration,
-      pageBuilder: (_, _, _) => _AnalyticsSheet(today),
+      pageBuilder: (_, _, _) => _AnalyticsSheet(today, habit),
       transitionsBuilder: (context, animation, _, child) => SlideTransition(
         textDirection: Directionality.of(context),
         position: Tween(
@@ -34,15 +42,16 @@ void showAnalytics(BuildContext context, DateTime today) {
 }
 
 class _AnalyticsSheet extends ConsumerStatefulWidget {
-  const _AnalyticsSheet(this.today);
+  const _AnalyticsSheet(this.today, this.habit);
+  final HabitScope? habit;
   final DateTime today;
   @override
   ConsumerState<_AnalyticsSheet> createState() => _AnalyticsSheetState();
 }
 
 class _AnalyticsSheetState extends ConsumerState<_AnalyticsSheet> {
-  late DateTime focus = widget.today;
-  late DateTime week = mondayOf(widget.today);
+  late DateTime focus = widget.habit?.day ?? widget.today;
+  late DateTime week = mondayOf(focus);
   bool yearly = false;
   void move(int by) {
     final target = DateTime.utc(
@@ -59,233 +68,222 @@ class _AnalyticsSheetState extends ConsumerState<_AnalyticsSheet> {
   @override
   Widget build(BuildContext context) {
     final today = widget.today;
+    final habit = widget.habit;
+    final source = habit == null
+        ? ref.watch(_histories(today))
+        : ref
+              .watch(planProvider(habit.day))
+              .whenData(
+                (items) => [
+                  for (final item in items)
+                    if (item.id == habit.id && item.history != null)
+                      item.history!,
+                ],
+              );
     final dates = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
     final start = DateTime.utc(focus.year, yearly ? 1 : focus.month);
     final end = DateTime.utc(start.year, start.month + (yearly ? 12 : 1), 0);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Habit analytics'),
+        title: habit == null ? const Text('Habit analytics') : null,
+        actions: [
+          if (habit != null) ...[
+            IconButton.filledTonal(
+              tooltip: 'Delete habit',
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: () => Navigator.pop(context, 'delete'),
+            ),
+            const SizedBox(width: 4),
+            IconButton.filled(
+              tooltip: 'Edit habit',
+              icon: const Icon(Icons.edit_rounded),
+              onPressed: () => Navigator.pop(context, 'edit'),
+            ),
+            const SizedBox(width: 12),
+          ],
+        ],
         leading: CloseButton(onPressed: () => Navigator.pop(context)),
       ),
       body: SafeArea(
-        child: ref
-            .watch(_histories(today))
-            .when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (_, _) => Center(
-                child: TextButton(
-                  onPressed: () => ref.invalidate(_histories(today)),
-                  child: const Text('Retry loading habits'),
-                ),
-              ),
-              data: (histories) {
-                if (histories.isEmpty) {
-                  return const Center(
-                    child: Text('Add a habit to start tracking consistency.'),
-                  );
+        child: source.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => Center(
+            child: TextButton(
+              onPressed: () {
+                if (habit == null) {
+                  ref.invalidate(_histories(today));
+                } else {
+                  ref.invalidate(planProvider(habit.day));
                 }
-                final first = histories
-                    .map((h) => h.firstDay)
-                    .reduce((a, b) => a.isBefore(b) ? a : b);
-                final stats = HabitAnalytics(histories, start, end, today);
-                final sunday = week.add(const Duration(days: 6));
-                final counts = List.generate(
-                  7,
-                  (i) => stats.count(week.add(Duration(days: i))),
-                );
-                final peak = math.max(1, counts.reduce(math.max));
-                return Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 680),
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+              },
+              child: const Text('Retry loading habits'),
+            ),
+          ),
+          data: (histories) {
+            if (histories.isEmpty) {
+              return const Center(
+                child: Text('Add a habit to start tracking consistency.'),
+              );
+            }
+            final first = histories
+                .map((h) => h.firstDay)
+                .reduce((a, b) => a.isBefore(b) ? a : b);
+            final stats = HabitAnalytics(histories, start, end, today);
+            final sunday = week.add(const Duration(days: 6));
+            final counts = List.generate(
+              7,
+              (i) => stats.count(week.add(Duration(days: i))),
+            );
+            final peak = math.max(1, counts.reduce(math.max));
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+                  children: [
+                    if (habit != null) ...[
+                      Text(
+                        habit.title,
+                        style: theme.textTheme.headlineLarge?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -1,
+                        ),
+                      ),
+                      _HabitSummary(histories.single, habit.day, today),
+                      const SizedBox(height: 24),
+                      WeeklyCalendar(
+                        history: histories.single,
+                        today: today,
+                        initialDay: habit.day,
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+                    SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Monthly')),
+                        ButtonSegment(value: true, label: Text('Yearly')),
+                      ],
+                      selected: {yearly},
+                      onSelectionChanged: (s) {
+                        AppHaptics.select();
+                        setState(() => yearly = s.single);
+                      },
+                    ),
+                    _Period(
+                      yearly ? '${focus.year}' : dates.formatMonthYear(focus),
+                      previous: start.isAfter(first) ? () => move(-1) : null,
+                      next: end.isBefore(today) ? () => move(1) : null,
+                    ),
+                    _Panel(
                       children: [
-                        SegmentedButton<bool>(
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(value: false, label: Text('Monthly')),
-                            ButtonSegment(value: true, label: Text('Yearly')),
-                          ],
-                          selected: {yearly},
-                          onSelectionChanged: (s) {
-                            AppHaptics.select();
-                            setState(() => yearly = s.single);
-                          },
-                        ),
-                        _Period(
-                          yearly
-                              ? '${focus.year}'
-                              : dates.formatMonthYear(focus),
-                          previous: start.isAfter(first)
-                              ? () => move(-1)
-                              : null,
-                          next: end.isBefore(today) ? () => move(1) : null,
-                        ),
-                        _Panel(
-                          children: [
-                            Text(
-                              'Consistency',
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: AspectRatio(
-                                    aspectRatio: 1,
-                                    child: Stack(
-                                      alignment: Alignment.center,
-                                      fit: StackFit.expand,
-                                      children: [
-                                        TweenAnimationBuilder<double>(
-                                          tween: Tween(
-                                            begin: 0,
-                                            end: stats.score,
-                                          ),
-                                          duration:
-                                              MediaQuery.disableAnimationsOf(
-                                                context,
-                                              )
-                                              ? Duration.zero
-                                              : const Duration(
-                                                  milliseconds: 420,
-                                                ),
-                                          curve: Curves.easeOutCubic,
-                                          builder: (_, value, _) => Padding(
-                                            padding: const EdgeInsets.all(8),
-                                            child: CircularProgressIndicator(
-                                              value: value,
-                                              strokeWidth: 14,
-                                              strokeCap: StrokeCap.round,
-                                              backgroundColor: theme
-                                                  .colorScheme
-                                                  .surfaceContainerHighest,
-                                            ),
-                                          ),
-                                        ),
-                                        Center(
-                                          child: Text(
-                                            stats.total == 0
-                                                ? '—'
-                                                : '${(stats.score * 100).round()}%',
-                                            style: theme.textTheme.headlineSmall
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    spacing: 8,
-                                    children: [
-                                      Text(
-                                        '${stats.completed} completed',
-                                        style: theme.textTheme.titleMedium
-                                            ?.copyWith(
-                                              color: theme.colorScheme.primary,
-                                            ),
-                                      ),
-                                      Text('${stats.missed} missed'),
-                                      Text(
-                                        '${histories.where((h) => !h.firstDay.isAfter(end)).length} habits',
-                                        style: theme.textTheme.bodySmall,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Text(
-                              stats.total == 0
-                                  ? 'No goals due in this period.'
-                                  : 'Protected days are excluded. Weekly goals count up to their target.',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        _Panel(
-                          children: [
-                            Text(
-                              'Habit heatmap',
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            _Heatmap(stats, focus, today, yearly, (date) {
-                              AppHaptics.select();
-                              setState(() {
-                                focus = date;
-                                yearly = false;
-                                week = mondayOf(date);
-                              });
-                            }),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        _Panel(
-                          children: [
-                            Text(
-                              'Weekly breakdown',
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            _Period(
-                              '${dates.formatShortMonthDay(week)} – ${dates.formatShortMonthDay(sunday)}',
-                              previous: week.isAfter(first)
-                                  ? () => shiftWeek(-7)
-                                  : null,
-                              next: sunday.isBefore(today)
-                                  ? () => shiftWeek(7)
-                                  : null,
-                            ),
-                            Text(
-                              '${counts.reduce((a, b) => a + b)} completions',
-                            ),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              spacing: 4,
-                              children: List.generate(7, (i) {
-                                final date = week.add(Duration(days: i));
-                                final future = date.isAfter(today);
-                                return Expanded(
-                                  child: Column(
-                                    spacing: 8,
-                                    children: [
-                                      Text(future ? '–' : '${counts[i]}'),
-                                      Container(
-                                        height: 8 + 88 * counts[i] / peak,
-                                        decoration: BoxDecoration(
-                                          color: counts[i] == 0
-                                              ? theme
-                                                    .colorScheme
-                                                    .surfaceContainerHighest
-                                              : theme.colorScheme.primary,
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        dates.narrowWeekdays[date.weekday % 7],
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }),
-                            ),
-                          ],
+                        if (habit == null) ...[
+                          Text(
+                            'Consistency',
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          ConsistencyDonut(
+                            stats: stats,
+                            habitCount: habit == null
+                                ? histories
+                                      .where((h) => !h.firstDay.isAfter(end))
+                                      .length
+                                : null,
+                          ),
+                        ] else ...[
+                          Text(
+                            '${stats.completed} completed · ${stats.missed} missed',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          LinearProgressIndicator(
+                            value: stats.score,
+                            minHeight: 8,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ],
+                        Text(
+                          stats.total == 0
+                              ? 'No goals due in this period.'
+                              : 'Protected days are excluded. Weekly goals count up to their target.',
+                          style: theme.textTheme.bodySmall,
                         ),
                       ],
                     ),
-                  ),
-                );
-              },
-            ),
+                    const SizedBox(height: 16),
+                    _Panel(
+                      children: [
+                        Text(
+                          'Habit heatmap',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        _Heatmap(stats, focus, today, yearly, (date) {
+                          AppHaptics.select();
+                          setState(() {
+                            focus = date;
+                            yearly = false;
+                            week = mondayOf(date);
+                          });
+                        }),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    _Panel(
+                      children: [
+                        Text(
+                          'Weekly breakdown',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        _Period(
+                          '${dates.formatShortMonthDay(week)} – ${dates.formatShortMonthDay(sunday)}',
+                          previous: week.isAfter(first)
+                              ? () => shiftWeek(-7)
+                              : null,
+                          next: sunday.isBefore(today)
+                              ? () => shiftWeek(7)
+                              : null,
+                        ),
+                        Text(
+                          habit == null
+                              ? '${counts.reduce((a, b) => a + b)} completions'
+                              : '${counts.reduce((a, b) => a + b)} / ${histories.single.options.weeklyGoal ?? List.generate(7, (i) => week.add(Duration(days: i))).where(histories.single.options.scheduled).length} this week',
+                        ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          spacing: 4,
+                          children: List.generate(7, (i) {
+                            final date = week.add(Duration(days: i));
+                            final future = date.isAfter(today);
+                            return Expanded(
+                              child: Column(
+                                spacing: 8,
+                                children: [
+                                  Text(future ? '–' : '${counts[i]}'),
+                                  Container(
+                                    height: 8 + 88 * counts[i] / peak,
+                                    decoration: BoxDecoration(
+                                      color: counts[i] == 0
+                                          ? theme
+                                                .colorScheme
+                                                .surfaceContainerHighest
+                                          : theme.colorScheme.primary,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  Text(dates.narrowWeekdays[date.weekday % 7]),
+                                ],
+                              ),
+                            );
+                          }),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -293,6 +291,133 @@ class _AnalyticsSheetState extends ConsumerState<_AnalyticsSheet> {
   void shiftWeek(int days) {
     AppHaptics.select();
     setState(() => week = week.add(Duration(days: days)));
+  }
+}
+
+class _HabitSummary extends StatelessWidget {
+  const _HabitSummary(this.history, this.day, this.today);
+  final HabitHistory history;
+  final DateTime day, today;
+  @override
+  Widget build(BuildContext context) {
+    final dates = MaterialLocalizations.of(context);
+    final theme = Theme.of(context);
+    final streak = history.streak(day, today);
+    final unit = history.options.weeklyGoal == null ? 'day' : 'week';
+    final monday = mondayOf(day);
+    final scheduled = List.generate(
+      7,
+      (i) => monday.add(Duration(days: i)),
+    ).where(history.options.scheduled);
+    final count = scheduled.where(history.completed.contains).length;
+    final colors = theme.colorScheme;
+    final lifetime = HabitAnalytics([history], history.firstDay, today, today);
+    String length(int n) => '$n $unit${n == 1 ? "" : "s"}';
+    Widget metric(
+      IconData icon,
+      String label,
+      String value, {
+      bool highlight = false,
+    }) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: highlight
+            ? colors.primaryContainer
+            : colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(highlight ? 22 : 14),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 18,
+            color: highlight ? colors.onPrimaryContainer : colors.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: theme.textTheme.labelSmall),
+                Text(
+                  value,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (history.options.description.isNotEmpty)
+          Text(history.options.description, style: theme.textTheme.bodyLarge),
+        const SizedBox(height: 4),
+        Text(
+          dates.formatFullDate(day),
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 20),
+        ConsistencyDonut(
+          stats: lifetime,
+          summary: Column(
+            spacing: 4,
+            children: [
+              metric(
+                Icons.local_fire_department_rounded,
+                'Current streak',
+                length(streak),
+                highlight: true,
+              ),
+              metric(
+                Icons.emoji_events_outlined,
+                'Best streak',
+                length(history.bestStreak(today)),
+              ),
+              metric(
+                Icons.flag_outlined,
+                'Started',
+                dates.formatMediumDate(history.firstDay),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 16,
+          runSpacing: 4,
+          children: [
+            Text(
+              'All time · ${lifetime.completed} completed · ${lifetime.missed} missed',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Week of ${dates.formatShortMonthDay(monday)} · $count / ${history.options.weeklyGoal ?? scheduled.length}',
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+            Text('Total completions', style: theme.textTheme.labelMedium),
+            const SizedBox(width: 8),
+            Text(
+              '${history.completed.length}',
+              style: theme.textTheme.titleMedium,
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
 

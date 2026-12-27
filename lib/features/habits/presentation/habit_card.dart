@@ -4,11 +4,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../domain/habit_history.dart';
 import '../../../shared/haptics.dart';
+import '../../analytics/presentation/analytics_sheet.dart';
 
 class HabitCard extends StatelessWidget {
   const HabitCard({
     super.key,
     required this.title,
+    required this.id,
     required this.history,
     required this.day,
     required this.today,
@@ -19,6 +21,7 @@ class HabitCard extends StatelessWidget {
   });
 
   final String title;
+  final int id;
   final HabitHistory history;
   final DateTime day, today;
   final VoidCallback onToggle, onEdit, onDelete;
@@ -29,63 +32,10 @@ class HabitCard extends StatelessWidget {
   String get streakUnit => history.options.weeklyGoal == null ? 'day' : 'week';
 
   void showStats(BuildContext context) async {
-    AppHaptics.select();
-    final scheduled = List.generate(
-      7,
-      (i) => monday.add(Duration(days: i)),
-    ).where(history.options.scheduled);
-    final weekCount = scheduled.where(history.completed.contains).length;
-    final dates = MaterialLocalizations.of(context);
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: Text(
-                  title,
-                  style: Theme.of(sheet).textTheme.headlineSmall,
-                ),
-                subtitle: Text(dates.formatFullDate(day)),
-              ),
-              if (history.options.description.isNotEmpty)
-                ListTile(title: Text(history.options.description)),
-              ListTile(
-                leading: const Icon(Icons.local_fire_department_rounded),
-                title: const Text('Streak'),
-                trailing: Text('$streak $streakUnit${streak == 1 ? "" : "s"}'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.date_range_rounded),
-                title: Text('Week of ${dates.formatShortMonthDay(monday)}'),
-                trailing: Text(
-                  '$weekCount / ${history.options.weeklyGoal ?? scheduled.length}',
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.done_all_rounded),
-                title: const Text('Total completions'),
-                trailing: Text('${history.completed.length}'),
-              ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Edit habit'),
-                onTap: () => Navigator.pop(sheet, 'edit'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('Delete habit'),
-                onTap: () => Navigator.pop(sheet, 'delete'),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final action = await showAnalytics(
+      context,
+      today,
+      habit: (id: id, title: title, day: day),
     );
     if (!context.mounted) return;
     if (action == 'edit') onEdit();

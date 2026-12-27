@@ -33,6 +33,7 @@ class HabitsScreen extends StatelessWidget {
             for (final item in items)
               HabitCard(
                 key: ValueKey(item.id),
+                id: item.id,
                 title: item.title,
                 history: item.history!,
                 day: day,
