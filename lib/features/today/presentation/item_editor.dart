@@ -5,6 +5,7 @@ import '../../habits/domain/habit_history.dart';
 import '../../../platform/reminders.dart';
 import '../../../shared/spacing.dart';
 import '../../../shared/haptics.dart';
+import 'reminder_time_picker.dart';
 
 import '../../../shared/time/day.dart';
 
@@ -326,7 +327,7 @@ class _ItemEditorState extends State<ItemEditor> {
   TimeOfDay get time => TimeOfDay(hour: minutes! ~/ 60, minute: minutes! % 60);
 
   Future<void> pickTime() async {
-    final picked = await showTimePicker(
+    final picked = await showReminderTimePicker(
       context: context,
       initialTime: minutes == null ? TimeOfDay.now() : time,
     );
