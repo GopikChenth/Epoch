@@ -4,7 +4,7 @@ Epoch is a local Flutter planner for Android and Windows. The home screen shows 
 
 Each [habit card](lib/features/habits/presentation/habit_card.dart) shows an optional planned time and a daily streak. Tap a weekday to select it, then tap the ring to change its completion. The chart button opens statistics and edit/delete actions. Planned times do not trigger notifications.
 
-The UI uses Material 3 with expressive_ui_kit, a violet seed color and system light and dark themes. See the [phone](Notes/Today-mobile.png) and [desktop](Notes/Today-desktop.png) previews with example data.
+The UI uses Material 3 with expressive_ui_kit, a violet seed color and system light and dark themes.
  
 ## Run locally
 
@@ -19,5 +19,5 @@ Run `flutter pub get`, then `flutter run -d windows` or choose an Android device
 
 Run `flutter analyze` and `flutter test` after changes. If a table changes, update the migration strategy and regenerate bindings with `dart run build_runner build`.
 
-See the [architecture guide](Notes/FLUTTER_ARCHITECTURE.md) for the planned modules. Each installation keeps its own data. Backups, weekday schedules, streak freezes and the later modules are still planned.
+Each installation keeps its own data. Habits support weekday schedules, weekly goals and streak freezes.
 
