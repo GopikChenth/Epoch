@@ -14,7 +14,8 @@ final sessionTokensProvider = Provider((ref) => <String, String>{});
 
 String? repositoryName(String input) {
   final match = RegExp(
-    r'^(?:https://github\.com/)?([a-z0-9-]+/[a-z0-9_.-]+)/?$',
+    r'^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)?'
+    r'([a-z0-9-]+/[a-z0-9_.-]+)/?$',
     caseSensitive: false,
   ).firstMatch(input.trim());
   final repo = match?[1]?.toLowerCase().replaceFirst(RegExp(r'\.git$'), '');

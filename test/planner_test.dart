@@ -16,6 +16,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('GitHub clone links identify the same repository', () {
+    for (final input in [
+      'git@github.com:GopikChenth/Epoch.git',
+      'ssh://git@github.com/GopikChenth/Epoch.git',
+      'https://github.com/GopikChenth/Epoch.git',
+      'GopikChenth/Epoch',
+    ]) {
+      expect(repositoryName(input), 'gopikchenth/epoch');
+    }
+    expect(repositoryName('git@example.com:GopikChenth/Epoch.git'), isNull);
+    expect(repositoryName('git@github.com:GopikChenth/'), isNull);
+  });
   test(
     'weekly goals count distinct days and a protected week preserves a streak',
     () {

@@ -95,7 +95,7 @@ class _ProjectEditorState extends ConsumerState<ProjectEditor> {
   Future<void> add() async {
     final name = repositoryName(input);
     if (name == null) {
-      setState(() => error = 'Enter owner/repository or a GitHub URL.');
+      setState(() => error = 'Enter owner/repo or a GitHub HTTPS or SSH link.');
       return;
     }
     setState(() {
@@ -152,7 +152,7 @@ class _ProjectEditorState extends ConsumerState<ProjectEditor> {
             onChanged: (s) => input = s,
             decoration: InputDecoration(
               labelText: 'GitHub repository',
-              hintText: 'owner/repository',
+              hintText: 'owner/repo or GitHub clone link',
               errorText: error,
               errorMaxLines: 3,
             ),
