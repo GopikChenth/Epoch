@@ -20,6 +20,7 @@ abstract interface class Planner {
     int? id,
     int? timeMinutes,
     HabitOptions options = const HabitOptions(),
+    Map<DateTime, Recovery?> recovery = const {},
   });
   Future<void> check(Item item, DateTime day, {double? amount});
   Future<void> remove(Item item);

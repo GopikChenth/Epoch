@@ -12,10 +12,10 @@ class LocalPlanner implements Planner {
   Stream<List<Item>> watch(DateTime day) => db
       .customSelect(
         '''SELECT h.id, h.title, 0 AS done, 0 AS kind, h.first_day, h.time_minutes, l.day AS logged,
- h.description, h.weekdays, h.target, h.unit, h.reminder, l.amount
+ h.description, h.weekdays, h.target, h.unit, h.reminder, l.amount, h.weekly_goal, l.recovery
  FROM habits h LEFT JOIN habit_logs l ON h.id=l.habit
- WHERE h.first_day <= ?1 AND (h.weekdays & ?2) != 0
- UNION ALL SELECT id, title, done, 1, NULL, reminder_minutes, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM tasks WHERE day = ?1
+ WHERE h.first_day <= ?1 AND (h.weekly_goal IS NOT NULL OR (h.weekdays & ?2) != 0)
+ UNION ALL SELECT id, title, done, 1, NULL, reminder_minutes, NULL, NULL, NULL, NULL, NULL, NULL, NULL,NULL,NULL FROM tasks WHERE day = ?1
  ORDER BY kind, id''',
         variables: [
           Variable.withDateTime(day),
@@ -36,11 +36,16 @@ class LocalPlanner implements Planner {
           final target = row.readNullable<double>('target');
           final amounts = <DateTime, double>{};
           final completed = <DateTime>{};
+          final excused = <DateTime, Recovery>{};
           for (final log in entry.value) {
             final date = log.readNullable<DateTime>('logged')?.toUtc();
             if (date == null) continue;
             final amount = log.readNullable<double>('amount');
             if (amount != null) amounts[date] = amount;
+            if (log.readNullable<String>('recovery') case final reason?) {
+              excused[date] = Recovery.values.byName(reason);
+              continue;
+            }
             if (target == null || amount == null || amount >= target) {
               completed.add(date);
             }
@@ -52,7 +57,9 @@ class LocalPlanner implements Planner {
                   row.readNullable<int>('time_minutes'),
                   completed,
                   amounts: amounts,
+                  recovery: excused,
                   options: HabitOptions(
+                    weeklyGoal: row.readNullable<int>('weekly_goal'),
                     description: row.read<String>('description'),
                     weekdays: row.read<int>('weekdays'),
                     target: target,
@@ -81,18 +88,22 @@ class LocalPlanner implements Planner {
     int? id,
     int? timeMinutes,
     HabitOptions options = const HabitOptions(),
+    Map<DateTime, Recovery?> recovery = const {},
   }) async {
     final name = title.trim();
     if (name.isEmpty) throw ArgumentError('Title required');
     if (kind == Kind.habit) {
       final target = options.target;
-      if (options.weekdays < 1 ||
+      if ((options.weeklyGoal ?? 1) < 1 ||
+          (options.weeklyGoal ?? 1) > 7 ||
+          options.weekdays < 1 ||
           options.weekdays > 127 ||
           (target != null && (!target.isFinite || target <= 0)) ||
           (options.reminder && timeMinutes == null)) {
         throw ArgumentError('Invalid habit options');
       }
       final values = HabitsCompanion(
+        weeklyGoal: Value(options.weeklyGoal),
         title: Value(name),
         timeMinutes: Value(timeMinutes),
         description: Value(options.description),
@@ -108,9 +119,40 @@ class LocalPlanner implements Planner {
             .insert(values.copyWith(firstDay: Value(day)));
       } else {
         habitId = id;
-        await (db.update(
-          db.habits,
-        )..where((h) => h.id.equals(id))).write(values);
+        await db.transaction(() async {
+          await (db.update(
+            db.habits,
+          )..where((h) => h.id.equals(id))).write(values);
+          for (final entry in recovery.entries) {
+            final date = entry.key;
+            final current =
+                await (db.select(db.habitLogs)
+                      ..where((l) => l.habit.equals(id) & l.day.equals(date)))
+                    .getSingleOrNull();
+            if (entry.value == null) {
+              if (current?.recovery == null) continue;
+              if (current!.amount == null) {
+                await db.delete(db.habitLogs).delete(current);
+                continue;
+              }
+            } else if (current != null &&
+                current.recovery == null &&
+                (target == null ||
+                    current.amount == null ||
+                    current.amount! >= target)) {
+              throw StateError('Clear the completed day first');
+            }
+            await db
+                .into(db.habitLogs)
+                .insertOnConflictUpdate(
+                  HabitLogsCompanion.insert(
+                    habit: id,
+                    day: date,
+                    recovery: Value(entry.value?.name),
+                  ),
+                );
+          }
+        });
       }
       if (options.reminder || id != null) {
         final habit = await (db.select(
@@ -170,6 +212,7 @@ class LocalPlanner implements Planner {
                 habit: item.id,
                 day: day,
                 amount: Value(amount),
+                recovery: const Value(null),
               ),
             );
       });

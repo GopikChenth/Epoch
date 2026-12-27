@@ -22,9 +22,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "epoch/reminders")
-            .setMethodCallHandler { call, result ->
+        val reminders = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "epoch/reminders")
+        HabitReminder.onChanged = { reminders.invokeMethod("changed", null) }
+        reminders.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "settings" -> {
+                        val intent = if (Build.VERSION.SDK_INT >= 26)
+                            android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                        else android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:$packageName"))
+                        startActivity(intent)
+                        result.success(null)
+                    }
                     "request" -> {
                         if (Build.VERSION.SDK_INT >= 33 &&
                             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -47,5 +57,9 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "directory") result.success(filesDir.absolutePath)
                 else result.notImplemented()
             }
+    }
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        HabitReminder.onChanged = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 }

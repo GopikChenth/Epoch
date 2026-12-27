@@ -25,6 +25,7 @@ class HabitCard extends StatelessWidget {
 
   DateTime get monday => day.subtract(Duration(days: day.weekday - 1));
   int get streak => history.streak(day, today);
+  String get streakUnit => history.options.weeklyGoal == null ? 'day' : 'week';
 
   void showStats(BuildContext context) async {
     final scheduled = List.generate(
@@ -54,12 +55,14 @@ class HabitCard extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.local_fire_department_rounded),
                 title: const Text('Streak'),
-                trailing: Text('$streak ${streak == 1 ? 'day' : 'days'}'),
+                trailing: Text('$streak $streakUnit${streak == 1 ? "" : "s"}'),
               ),
               ListTile(
                 leading: const Icon(Icons.date_range_rounded),
                 title: Text('Week of ${dates.formatShortMonthDay(monday)}'),
-                trailing: Text('$weekCount / ${scheduled.length}'),
+                trailing: Text(
+                  '$weekCount / ${history.options.weeklyGoal ?? scheduled.length}',
+                ),
               ),
               ListTile(
                 leading: const Icon(Icons.done_all_rounded),
@@ -151,6 +154,16 @@ class HabitCard extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
+                        if (history.options.weeklyGoal case final weekly?)
+                          Text(
+                            '${history.completed.where((d) => !d.isBefore(monday) && d.isBefore(monday.add(const Duration(days: 7)))).length} / $weekly this week',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        if (history.recovery[day] case final reason?)
+                          Text(
+                            'Streak protected · ${reason.name}',
+                            style: theme.textTheme.bodySmall,
+                          ),
                         if (history.options.target case final goal?)
                           Text(
                             '${history.amounts[day] ?? (done ? goal : 0)} / ${history.options.format(goal)}',
@@ -179,7 +192,7 @@ class HabitCard extends StatelessWidget {
                   const SizedBox(width: 4),
                   Text(
                     '$streak',
-                    semanticsLabel: '$streak day streak',
+                    semanticsLabel: '$streak $streakUnit streak',
                     style: theme.textTheme.bodySmall!.copyWith(color: ink),
                   ),
                   const SizedBox(width: 8),
@@ -310,7 +323,9 @@ class _HabitCalendarState extends State<_HabitCalendar> {
                       constraints: const BoxConstraints(minHeight: 48),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: checked
+                        color: widget.history.recovery.containsKey(date)
+                            ? colors.tertiaryContainer
+                            : checked
                             ? colors.secondaryContainer
                             : date == widget.day
                             ? ink.withValues(alpha: .08)

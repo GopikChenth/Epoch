@@ -8,6 +8,17 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $HabitsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _weeklyGoalMeta = const VerificationMeta(
+    'weeklyGoal',
+  );
+  @override
+  late final GeneratedColumn<int> weeklyGoal = GeneratedColumn<int>(
+    'weekly_goal',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _idMeta = const VerificationMeta('id');
   @override
   late final GeneratedColumn<int> id = GeneratedColumn<int>(
@@ -112,6 +123,7 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
   );
   @override
   List<GeneratedColumn> get $columns => [
+    weeklyGoal,
     id,
     title,
     firstDay,
@@ -134,6 +146,12 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('weekly_goal')) {
+      context.handle(
+        _weeklyGoalMeta,
+        weeklyGoal.isAcceptableOrUnknown(data['weekly_goal']!, _weeklyGoalMeta),
+      );
+    }
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     }
@@ -204,6 +222,10 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
   Habit map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return Habit(
+      weeklyGoal: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}weekly_goal'],
+      ),
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}id'],
@@ -250,6 +272,7 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
 }
 
 class Habit extends DataClass implements Insertable<Habit> {
+  final int? weeklyGoal;
   final int id;
   final String title;
   final DateTime firstDay;
@@ -260,6 +283,7 @@ class Habit extends DataClass implements Insertable<Habit> {
   final String unit;
   final bool reminder;
   const Habit({
+    this.weeklyGoal,
     required this.id,
     required this.title,
     required this.firstDay,
@@ -273,6 +297,9 @@ class Habit extends DataClass implements Insertable<Habit> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (!nullToAbsent || weeklyGoal != null) {
+      map['weekly_goal'] = Variable<int>(weeklyGoal);
+    }
     map['id'] = Variable<int>(id);
     map['title'] = Variable<String>(title);
     map['first_day'] = Variable<DateTime>(firstDay);
@@ -291,6 +318,9 @@ class Habit extends DataClass implements Insertable<Habit> {
 
   HabitsCompanion toCompanion(bool nullToAbsent) {
     return HabitsCompanion(
+      weeklyGoal: weeklyGoal == null && nullToAbsent
+          ? const Value.absent()
+          : Value(weeklyGoal),
       id: Value(id),
       title: Value(title),
       firstDay: Value(firstDay),
@@ -313,6 +343,7 @@ class Habit extends DataClass implements Insertable<Habit> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return Habit(
+      weeklyGoal: serializer.fromJson<int?>(json['weeklyGoal']),
       id: serializer.fromJson<int>(json['id']),
       title: serializer.fromJson<String>(json['title']),
       firstDay: serializer.fromJson<DateTime>(json['firstDay']),
@@ -328,6 +359,7 @@ class Habit extends DataClass implements Insertable<Habit> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'weeklyGoal': serializer.toJson<int?>(weeklyGoal),
       'id': serializer.toJson<int>(id),
       'title': serializer.toJson<String>(title),
       'firstDay': serializer.toJson<DateTime>(firstDay),
@@ -341,6 +373,7 @@ class Habit extends DataClass implements Insertable<Habit> {
   }
 
   Habit copyWith({
+    Value<int?> weeklyGoal = const Value.absent(),
     int? id,
     String? title,
     DateTime? firstDay,
@@ -351,6 +384,7 @@ class Habit extends DataClass implements Insertable<Habit> {
     String? unit,
     bool? reminder,
   }) => Habit(
+    weeklyGoal: weeklyGoal.present ? weeklyGoal.value : this.weeklyGoal,
     id: id ?? this.id,
     title: title ?? this.title,
     firstDay: firstDay ?? this.firstDay,
@@ -363,6 +397,9 @@ class Habit extends DataClass implements Insertable<Habit> {
   );
   Habit copyWithCompanion(HabitsCompanion data) {
     return Habit(
+      weeklyGoal: data.weeklyGoal.present
+          ? data.weeklyGoal.value
+          : this.weeklyGoal,
       id: data.id.present ? data.id.value : this.id,
       title: data.title.present ? data.title.value : this.title,
       firstDay: data.firstDay.present ? data.firstDay.value : this.firstDay,
@@ -382,6 +419,7 @@ class Habit extends DataClass implements Insertable<Habit> {
   @override
   String toString() {
     return (StringBuffer('Habit(')
+          ..write('weeklyGoal: $weeklyGoal, ')
           ..write('id: $id, ')
           ..write('title: $title, ')
           ..write('firstDay: $firstDay, ')
@@ -397,6 +435,7 @@ class Habit extends DataClass implements Insertable<Habit> {
 
   @override
   int get hashCode => Object.hash(
+    weeklyGoal,
     id,
     title,
     firstDay,
@@ -411,6 +450,7 @@ class Habit extends DataClass implements Insertable<Habit> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Habit &&
+          other.weeklyGoal == this.weeklyGoal &&
           other.id == this.id &&
           other.title == this.title &&
           other.firstDay == this.firstDay &&
@@ -423,6 +463,7 @@ class Habit extends DataClass implements Insertable<Habit> {
 }
 
 class HabitsCompanion extends UpdateCompanion<Habit> {
+  final Value<int?> weeklyGoal;
   final Value<int> id;
   final Value<String> title;
   final Value<DateTime> firstDay;
@@ -433,6 +474,7 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
   final Value<String> unit;
   final Value<bool> reminder;
   const HabitsCompanion({
+    this.weeklyGoal = const Value.absent(),
     this.id = const Value.absent(),
     this.title = const Value.absent(),
     this.firstDay = const Value.absent(),
@@ -444,6 +486,7 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     this.reminder = const Value.absent(),
   });
   HabitsCompanion.insert({
+    this.weeklyGoal = const Value.absent(),
     this.id = const Value.absent(),
     required String title,
     required DateTime firstDay,
@@ -456,6 +499,7 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
   }) : title = Value(title),
        firstDay = Value(firstDay);
   static Insertable<Habit> custom({
+    Expression<int>? weeklyGoal,
     Expression<int>? id,
     Expression<String>? title,
     Expression<DateTime>? firstDay,
@@ -467,6 +511,7 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     Expression<bool>? reminder,
   }) {
     return RawValuesInsertable({
+      if (weeklyGoal != null) 'weekly_goal': weeklyGoal,
       if (id != null) 'id': id,
       if (title != null) 'title': title,
       if (firstDay != null) 'first_day': firstDay,
@@ -480,6 +525,7 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
   }
 
   HabitsCompanion copyWith({
+    Value<int?>? weeklyGoal,
     Value<int>? id,
     Value<String>? title,
     Value<DateTime>? firstDay,
@@ -491,6 +537,7 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     Value<bool>? reminder,
   }) {
     return HabitsCompanion(
+      weeklyGoal: weeklyGoal ?? this.weeklyGoal,
       id: id ?? this.id,
       title: title ?? this.title,
       firstDay: firstDay ?? this.firstDay,
@@ -506,6 +553,9 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (weeklyGoal.present) {
+      map['weekly_goal'] = Variable<int>(weeklyGoal.value);
+    }
     if (id.present) {
       map['id'] = Variable<int>(id.value);
     }
@@ -539,6 +589,7 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
   @override
   String toString() {
     return (StringBuffer('HabitsCompanion(')
+          ..write('weeklyGoal: $weeklyGoal, ')
           ..write('id: $id, ')
           ..write('title: $title, ')
           ..write('firstDay: $firstDay, ')
@@ -559,6 +610,17 @@ class $HabitLogsTable extends HabitLogs
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $HabitLogsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _recoveryMeta = const VerificationMeta(
+    'recovery',
+  );
+  @override
+  late final GeneratedColumn<String> recovery = GeneratedColumn<String>(
+    'recovery',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _habitMeta = const VerificationMeta('habit');
   @override
   late final GeneratedColumn<int> habit = GeneratedColumn<int>(
@@ -590,7 +652,7 @@ class $HabitLogsTable extends HabitLogs
     requiredDuringInsert: false,
   );
   @override
-  List<GeneratedColumn> get $columns => [habit, day, amount];
+  List<GeneratedColumn> get $columns => [recovery, habit, day, amount];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -603,6 +665,12 @@ class $HabitLogsTable extends HabitLogs
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('recovery')) {
+      context.handle(
+        _recoveryMeta,
+        recovery.isAcceptableOrUnknown(data['recovery']!, _recoveryMeta),
+      );
+    }
     if (data.containsKey('habit')) {
       context.handle(
         _habitMeta,
@@ -634,6 +702,10 @@ class $HabitLogsTable extends HabitLogs
   HabitLog map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return HabitLog(
+      recovery: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recovery'],
+      ),
       habit: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}habit'],
@@ -656,13 +728,22 @@ class $HabitLogsTable extends HabitLogs
 }
 
 class HabitLog extends DataClass implements Insertable<HabitLog> {
+  final String? recovery;
   final int habit;
   final DateTime day;
   final double? amount;
-  const HabitLog({required this.habit, required this.day, this.amount});
+  const HabitLog({
+    this.recovery,
+    required this.habit,
+    required this.day,
+    this.amount,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (!nullToAbsent || recovery != null) {
+      map['recovery'] = Variable<String>(recovery);
+    }
     map['habit'] = Variable<int>(habit);
     map['day'] = Variable<DateTime>(day);
     if (!nullToAbsent || amount != null) {
@@ -673,6 +754,9 @@ class HabitLog extends DataClass implements Insertable<HabitLog> {
 
   HabitLogsCompanion toCompanion(bool nullToAbsent) {
     return HabitLogsCompanion(
+      recovery: recovery == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recovery),
       habit: Value(habit),
       day: Value(day),
       amount: amount == null && nullToAbsent
@@ -687,6 +771,7 @@ class HabitLog extends DataClass implements Insertable<HabitLog> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return HabitLog(
+      recovery: serializer.fromJson<String?>(json['recovery']),
       habit: serializer.fromJson<int>(json['habit']),
       day: serializer.fromJson<DateTime>(json['day']),
       amount: serializer.fromJson<double?>(json['amount']),
@@ -696,6 +781,7 @@ class HabitLog extends DataClass implements Insertable<HabitLog> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'recovery': serializer.toJson<String?>(recovery),
       'habit': serializer.toJson<int>(habit),
       'day': serializer.toJson<DateTime>(day),
       'amount': serializer.toJson<double?>(amount),
@@ -703,16 +789,19 @@ class HabitLog extends DataClass implements Insertable<HabitLog> {
   }
 
   HabitLog copyWith({
+    Value<String?> recovery = const Value.absent(),
     int? habit,
     DateTime? day,
     Value<double?> amount = const Value.absent(),
   }) => HabitLog(
+    recovery: recovery.present ? recovery.value : this.recovery,
     habit: habit ?? this.habit,
     day: day ?? this.day,
     amount: amount.present ? amount.value : this.amount,
   );
   HabitLog copyWithCompanion(HabitLogsCompanion data) {
     return HabitLog(
+      recovery: data.recovery.present ? data.recovery.value : this.recovery,
       habit: data.habit.present ? data.habit.value : this.habit,
       day: data.day.present ? data.day.value : this.day,
       amount: data.amount.present ? data.amount.value : this.amount,
@@ -722,6 +811,7 @@ class HabitLog extends DataClass implements Insertable<HabitLog> {
   @override
   String toString() {
     return (StringBuffer('HabitLog(')
+          ..write('recovery: $recovery, ')
           ..write('habit: $habit, ')
           ..write('day: $day, ')
           ..write('amount: $amount')
@@ -730,28 +820,32 @@ class HabitLog extends DataClass implements Insertable<HabitLog> {
   }
 
   @override
-  int get hashCode => Object.hash(habit, day, amount);
+  int get hashCode => Object.hash(recovery, habit, day, amount);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is HabitLog &&
+          other.recovery == this.recovery &&
           other.habit == this.habit &&
           other.day == this.day &&
           other.amount == this.amount);
 }
 
 class HabitLogsCompanion extends UpdateCompanion<HabitLog> {
+  final Value<String?> recovery;
   final Value<int> habit;
   final Value<DateTime> day;
   final Value<double?> amount;
   final Value<int> rowid;
   const HabitLogsCompanion({
+    this.recovery = const Value.absent(),
     this.habit = const Value.absent(),
     this.day = const Value.absent(),
     this.amount = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   HabitLogsCompanion.insert({
+    this.recovery = const Value.absent(),
     required int habit,
     required DateTime day,
     this.amount = const Value.absent(),
@@ -759,12 +853,14 @@ class HabitLogsCompanion extends UpdateCompanion<HabitLog> {
   }) : habit = Value(habit),
        day = Value(day);
   static Insertable<HabitLog> custom({
+    Expression<String>? recovery,
     Expression<int>? habit,
     Expression<DateTime>? day,
     Expression<double>? amount,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (recovery != null) 'recovery': recovery,
       if (habit != null) 'habit': habit,
       if (day != null) 'day': day,
       if (amount != null) 'amount': amount,
@@ -773,12 +869,14 @@ class HabitLogsCompanion extends UpdateCompanion<HabitLog> {
   }
 
   HabitLogsCompanion copyWith({
+    Value<String?>? recovery,
     Value<int>? habit,
     Value<DateTime>? day,
     Value<double?>? amount,
     Value<int>? rowid,
   }) {
     return HabitLogsCompanion(
+      recovery: recovery ?? this.recovery,
       habit: habit ?? this.habit,
       day: day ?? this.day,
       amount: amount ?? this.amount,
@@ -789,6 +887,9 @@ class HabitLogsCompanion extends UpdateCompanion<HabitLog> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (recovery.present) {
+      map['recovery'] = Variable<String>(recovery.value);
+    }
     if (habit.present) {
       map['habit'] = Variable<int>(habit.value);
     }
@@ -807,6 +908,7 @@ class HabitLogsCompanion extends UpdateCompanion<HabitLog> {
   @override
   String toString() {
     return (StringBuffer('HabitLogsCompanion(')
+          ..write('recovery: $recovery, ')
           ..write('habit: $habit, ')
           ..write('day: $day, ')
           ..write('amount: $amount, ')
@@ -1755,6 +1857,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
 
 typedef $$HabitsTableCreateCompanionBuilder =
     HabitsCompanion Function({
+      Value<int?> weeklyGoal,
       Value<int> id,
       required String title,
       required DateTime firstDay,
@@ -1767,6 +1870,7 @@ typedef $$HabitsTableCreateCompanionBuilder =
     });
 typedef $$HabitsTableUpdateCompanionBuilder =
     HabitsCompanion Function({
+      Value<int?> weeklyGoal,
       Value<int> id,
       Value<String> title,
       Value<DateTime> firstDay,
@@ -1810,6 +1914,11 @@ class $$HabitsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<int> get weeklyGoal => $composableBuilder(
+    column: $table.weeklyGoal,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get id => $composableBuilder(
     column: $table.id,
     builder: (column) => ColumnFilters(column),
@@ -1890,6 +1999,11 @@ class $$HabitsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<int> get weeklyGoal => $composableBuilder(
+    column: $table.weeklyGoal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get id => $composableBuilder(
     column: $table.id,
     builder: (column) => ColumnOrderings(column),
@@ -1945,6 +2059,11 @@ class $$HabitsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<int> get weeklyGoal => $composableBuilder(
+    column: $table.weeklyGoal,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
@@ -2030,6 +2149,7 @@ class $$HabitsTableTableManager
               $$HabitsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<int?> weeklyGoal = const Value.absent(),
                 Value<int> id = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<DateTime> firstDay = const Value.absent(),
@@ -2040,6 +2160,7 @@ class $$HabitsTableTableManager
                 Value<String> unit = const Value.absent(),
                 Value<bool> reminder = const Value.absent(),
               }) => HabitsCompanion(
+                weeklyGoal: weeklyGoal,
                 id: id,
                 title: title,
                 firstDay: firstDay,
@@ -2052,6 +2173,7 @@ class $$HabitsTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<int?> weeklyGoal = const Value.absent(),
                 Value<int> id = const Value.absent(),
                 required String title,
                 required DateTime firstDay,
@@ -2062,6 +2184,7 @@ class $$HabitsTableTableManager
                 Value<String> unit = const Value.absent(),
                 Value<bool> reminder = const Value.absent(),
               }) => HabitsCompanion.insert(
+                weeklyGoal: weeklyGoal,
                 id: id,
                 title: title,
                 firstDay: firstDay,
@@ -2127,6 +2250,7 @@ typedef $$HabitsTableProcessedTableManager =
     >;
 typedef $$HabitLogsTableCreateCompanionBuilder =
     HabitLogsCompanion Function({
+      Value<String?> recovery,
       required int habit,
       required DateTime day,
       Value<double?> amount,
@@ -2134,6 +2258,7 @@ typedef $$HabitLogsTableCreateCompanionBuilder =
     });
 typedef $$HabitLogsTableUpdateCompanionBuilder =
     HabitLogsCompanion Function({
+      Value<String?> recovery,
       Value<int> habit,
       Value<DateTime> day,
       Value<double?> amount,
@@ -2171,6 +2296,11 @@ class $$HabitLogsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get recovery => $composableBuilder(
+    column: $table.recovery,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<DateTime> get day => $composableBuilder(
     column: $table.day,
     builder: (column) => ColumnFilters(column),
@@ -2214,6 +2344,11 @@ class $$HabitLogsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get recovery => $composableBuilder(
+    column: $table.recovery,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get day => $composableBuilder(
     column: $table.day,
     builder: (column) => ColumnOrderings(column),
@@ -2257,6 +2392,9 @@ class $$HabitLogsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get recovery =>
+      $composableBuilder(column: $table.recovery, builder: (column) => column);
+
   GeneratedColumn<DateTime> get day =>
       $composableBuilder(column: $table.day, builder: (column) => column);
 
@@ -2315,11 +2453,13 @@ class $$HabitLogsTableTableManager
               $$HabitLogsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<String?> recovery = const Value.absent(),
                 Value<int> habit = const Value.absent(),
                 Value<DateTime> day = const Value.absent(),
                 Value<double?> amount = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => HabitLogsCompanion(
+                recovery: recovery,
                 habit: habit,
                 day: day,
                 amount: amount,
@@ -2327,11 +2467,13 @@ class $$HabitLogsTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String?> recovery = const Value.absent(),
                 required int habit,
                 required DateTime day,
                 Value<double?> amount = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => HabitLogsCompanion.insert(
+                recovery: recovery,
                 habit: habit,
                 day: day,
                 amount: amount,

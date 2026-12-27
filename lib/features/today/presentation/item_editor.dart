@@ -5,7 +5,14 @@ import '../../habits/domain/habit_history.dart';
 import '../../../platform/reminders.dart';
 import '../../../shared/spacing.dart';
 
-typedef ItemDraft = ({String title, int? timeMinutes, HabitOptions options});
+import '../../../shared/time/day.dart';
+
+typedef ItemDraft = ({
+  String title,
+  int? timeMinutes,
+  HabitOptions options,
+  Map<DateTime, Recovery?> recovery,
+});
 
 Future<void> openItemEditor(
   BuildContext context, {
@@ -45,6 +52,7 @@ Future<void> saveItemDraft(
       id: item?.id,
       timeMinutes: draft.timeMinutes,
       options: draft.options,
+      recovery: draft.recovery,
     );
     if (context.mounted &&
         kind == Kind.habit &&
@@ -207,6 +215,65 @@ class _ItemEditorState extends State<ItemEditor> {
   late final target = TextEditingController(text: initial.target?.toString());
   late final unit = TextEditingController(text: initial.unit);
   late int days = initial.weekdays;
+  late int? weekly = initial.weeklyGoal;
+  final changes = <DateTime, Recovery?>{};
+  late DateTime recoveryDay = widget.day.isAfter(calendarDay(DateTime.now()))
+      ? calendarDay(DateTime.now())
+      : widget.day;
+
+  Widget recoveryEditor(HabitHistory history) {
+    final value = changes.containsKey(recoveryDay)
+        ? changes[recoveryDay]
+        : history.recovery[recoveryDay];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text('Streak recovery', style: Theme.of(context).textTheme.labelLarge),
+        TextButton.icon(
+          icon: const Icon(Icons.calendar_today_outlined),
+          label: Text(
+            MaterialLocalizations.of(context).formatMediumDate(recoveryDay),
+          ),
+          onPressed: () async {
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: recoveryDay,
+              firstDate: history.firstDay,
+              lastDate: DateTime.now(),
+            );
+            if (mounted && picked != null) {
+              setState(() => recoveryDay = calendarDay(picked));
+            }
+          },
+        ),
+        if (history.completed.contains(recoveryDay))
+          const Text('Already completed. Choose another date.')
+        else ...[
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final reason in Recovery.values)
+                ChoiceChip(
+                  label: Text(switch (reason) {
+                    Recovery.rest => 'Rest',
+                    Recovery.skip => 'Skip',
+                    Recovery.freeze => 'Freeze',
+                  }),
+                  selected: value == reason,
+                  onSelected: (on) =>
+                      setState(() => changes[recoveryDay] = on ? reason : null),
+                ),
+            ],
+          ),
+          const Text(
+            'Protect a missed day without adding a completion. Tap again to clear.',
+          ),
+        ],
+      ],
+    );
+  }
+
   late bool measurable = initial.target != null;
   late bool reminder = initial.reminder || widget.item?.reminderMinutes != null;
   bool get expired {
@@ -225,7 +292,7 @@ class _ItemEditorState extends State<ItemEditor> {
   double? get goal => double.tryParse(target.text.trim().replaceAll(',', '.'));
   bool get valid =>
       input.text.trim().isNotEmpty &&
-      days != 0 &&
+      (weekly != null || days != 0) &&
       (!measurable || (goal?.isFinite == true && goal! > 0)) &&
       !expired &&
       (!reminder || minutes != null);
@@ -274,11 +341,13 @@ class _ItemEditorState extends State<ItemEditor> {
   void submit() {
     if (valid) {
       final draft = (
+        recovery: changes,
         title: input.text.trim(),
         timeMinutes: minutes,
         options: HabitOptions(
           description: description.text.trim(),
-          weekdays: days,
+          weekdays: days == 0 ? 127 : days,
+          weeklyGoal: weekly,
           target: measurable ? goal : null,
           unit: measurable ? unit.text.trim() : '',
           reminder: reminder,
@@ -345,8 +414,35 @@ class _ItemEditorState extends State<ItemEditor> {
                 spacing: Spacing.related,
                 children: [
                   Text('Repeat', style: Theme.of(context).textTheme.labelLarge),
-                  _Weekdays(days, (bit) => setState(() => days ^= bit)),
-                  if (days == 0)
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Weekdays')),
+                      ButtonSegment(value: true, label: Text('Weekly goal')),
+                    ],
+                    selected: {weekly != null},
+                    onSelectionChanged: (s) => setState(
+                      () => weekly = s.single ? initial.weeklyGoal ?? 3 : null,
+                    ),
+                  ),
+                  if (weekly != null)
+                    DropdownButton<int>(
+                      isExpanded: true,
+                      value: weekly,
+                      items: [
+                        for (int i = 1; i <= 7; i++)
+                          DropdownMenuItem(
+                            value: i,
+                            child: Text(
+                              'Any $i ${i == 1 ? "day" : "days"} per week',
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => weekly = v),
+                    )
+                  else
+                    _Weekdays(days, (bit) => setState(() => days ^= bit)),
+                  if (weekly == null && days == 0)
                     Text(
                       'Choose at least one day',
                       style: TextStyle(color: colors.error),
@@ -411,6 +507,9 @@ class _ItemEditorState extends State<ItemEditor> {
                   ),
               ],
             ],
+            if (widget.item?.history case final history?)
+              if (!history.firstDay.isAfter(calendarDay(DateTime.now())))
+                recoveryEditor(history),
             if (habit || Reminders.supported) ...[
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,6 +527,12 @@ class _ItemEditorState extends State<ItemEditor> {
                     Text(
                       permissionError!,
                       style: TextStyle(color: colors.error),
+                    ),
+                  if (permissionError != null)
+                    TextButton.icon(
+                      onPressed: Reminders.settings,
+                      icon: const Icon(Icons.settings_outlined),
+                      label: const Text('Notification settings'),
                     ),
                   if (expired)
                     Text(

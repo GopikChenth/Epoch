@@ -1,3 +1,5 @@
+enum Recovery { rest, skip, freeze }
+
 class HabitOptions {
   const HabitOptions({
     this.description = '',
@@ -5,13 +7,16 @@ class HabitOptions {
     this.target,
     this.unit = '',
     this.reminder = false,
+    this.weeklyGoal,
   });
   final String description, unit;
   final int weekdays;
+  final int? weeklyGoal;
   final double? target;
   final bool reminder;
 
-  bool scheduled(DateTime date) => weekdays & (1 << (date.weekday - 1)) != 0;
+  bool scheduled(DateTime date) =>
+      weeklyGoal != null || weekdays & (1 << (date.weekday - 1)) != 0;
   String format(double amount) =>
       '${amount.toString().replaceFirst(RegExp(r'\.0$'), '')} $unit'.trim();
 }
@@ -23,9 +28,11 @@ class HabitHistory {
     this.completed, {
     this.options = const HabitOptions(),
     this.amounts = const {},
+    this.recovery = const {},
   });
   final HabitOptions options;
   final Map<DateTime, double> amounts;
+  final Map<DateTime, Recovery> recovery;
   final DateTime firstDay;
   final int? timeMinutes;
   final Set<DateTime> completed;
@@ -34,12 +41,33 @@ class HabitHistory {
   int streak(DateTime day, DateTime today) {
     var cursor = day.isAfter(today) ? today : day;
     const step = Duration(days: 1);
+    if (options.weeklyGoal case final goal?) {
+      var monday = cursor.subtract(Duration(days: cursor.weekday - 1));
+      var weeks = 0;
+      while (!monday.add(const Duration(days: 6)).isBefore(firstDay)) {
+        var done = 0, excused = 0;
+        for (var i = 0; i < 7; i++) {
+          final date = monday.add(Duration(days: i));
+          if (date.isAfter(cursor)) break;
+          if (completed.contains(date)) done++;
+          if (recovery.containsKey(date)) excused++;
+        }
+        if (done >= goal) {
+          weeks++;
+        } else if (done + excused < goal &&
+            monday.add(const Duration(days: 6)).isBefore(today)) {
+          break;
+        }
+        monday = monday.subtract(const Duration(days: 7));
+      }
+      return weeks;
+    }
     if (cursor == today && !completed.contains(cursor)) {
       cursor = cursor.subtract(step);
     }
     var count = 0;
     while (!cursor.isBefore(firstDay)) {
-      if (options.scheduled(cursor)) {
+      if (options.scheduled(cursor) && !recovery.containsKey(cursor)) {
         if (!completed.contains(cursor)) break;
         count++;
       }

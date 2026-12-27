@@ -3,6 +3,19 @@ import 'package:flutter/services.dart';
 import '../data/database/app_database.dart';
 
 class Reminders {
+  static void listen(void Function()? changed) {
+    if (supported) {
+      _channel.setMethodCallHandler(
+        changed == null
+            ? null
+            : (call) async {
+                if (call.method == 'changed') changed();
+              },
+      );
+    }
+  }
+
+  static Future<void> settings() => _channel.invokeMethod<void>('settings');
   static Future<void> task(int id, Task? task) async {
     if (!supported) return;
     await _channel.invokeMethod<void>('update', {
@@ -29,7 +42,7 @@ class Reminders {
       if (habit != null && habit.reminder) ...{
         'title': habit.title,
         'minutes': habit.timeMinutes,
-        'days': habit.weekdays,
+        'days': habit.weeklyGoal == null ? habit.weekdays : 127,
         'start': habit.firstDay.toUtc().millisecondsSinceEpoch,
       },
     });

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 class Habits extends Table {
+  IntColumn get weeklyGoal => integer().nullable()();
   IntColumn get id => integer().autoIncrement()();
   TextColumn get title => text()();
   DateTimeColumn get firstDay => dateTime()();
@@ -13,6 +14,7 @@ class Habits extends Table {
 }
 
 class HabitLogs extends Table {
+  TextColumn get recovery => text().nullable()();
   IntColumn get habit =>
       integer().references(Habits, #id, onDelete: KeyAction.cascade)();
   DateTimeColumn get day => dateTime()();

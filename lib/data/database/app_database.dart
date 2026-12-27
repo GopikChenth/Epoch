@@ -9,11 +9,15 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
+      if (from < 7) {
+        await m.addColumn(habits, habits.weeklyGoal);
+        await m.addColumn(habitLogs, habitLogs.recovery);
+      }
       if (from < 4) {
         await m.addColumn(tasks, tasks.reminderMinutes);
         await m.createTable(projects);

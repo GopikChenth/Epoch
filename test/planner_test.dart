@@ -16,6 +16,68 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'weekly goals count distinct days and a protected week preserves a streak',
+    () {
+      final start = DateTime.utc(2026, 1, 5);
+      DateTime day(int n) => start.add(Duration(days: n));
+      final history = HabitHistory(
+        start,
+        null,
+        {day(0), day(2), day(5), day(7), day(12), day(14)},
+        options: const HabitOptions(weeklyGoal: 3),
+        recovery: {day(9): Recovery.freeze},
+      );
+      expect(history.streak(day(16), day(16)), 1);
+      history.completed.addAll([day(17), day(18)]);
+      expect(history.streak(day(18), day(18)), 2);
+      expect(history.streak(day(29), day(29)), 0);
+    },
+  );
+  test(
+    'edit a habit, protect partial progress and remove the protection',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final planner = LocalPlanner(db);
+      final day = DateTime.utc(2026, 1, 5);
+      final next = day.add(const Duration(days: 1));
+      const options = HabitOptions(target: 3);
+      await planner.save(Kind.habit, day, 'Water', options: options);
+      Future<Item> read() async => (await planner.watch(day).first).single;
+      final item = await read();
+      await planner.check(item, day, amount: 3);
+      await planner.check(item, next, amount: 1);
+      for (final reason in [...Recovery.values, null]) {
+        await planner.save(
+          Kind.habit,
+          day,
+          'Water',
+          id: item.id,
+          options: options,
+          recovery: {next: reason},
+        );
+        final history = (await read()).history!;
+        expect(history.recovery[next], reason);
+        expect(history.amounts[next], 1);
+        expect(history.completed, {day});
+        final today = next.add(const Duration(days: 1));
+        expect(history.streak(today, today), reason == null ? 0 : 1);
+      }
+      await planner.save(
+        Kind.habit,
+        day,
+        'Water',
+        id: item.id,
+        options: const HabitOptions(weeklyGoal: 2, target: 3),
+        recovery: {next: Recovery.skip},
+      );
+      await planner.check(await read(), next, amount: 3);
+      final history = (await read()).history!;
+      expect(history.recovery, isEmpty);
+      expect(history.streak(next, next), 1);
+    },
+  );
   test('commit streak deduplicates dates and allows today to finish', () {
     final days = [28, 29, 30, 30].map((d) => DateTime.utc(2024, 2, d)).toSet();
     final today = DateTime.utc(2024, 3, 2);
@@ -231,6 +293,8 @@ void main() {
           sqlite.execute(
             "INSERT INTO projects VALUES('a/b','main','Active',0,NULL,10,'alex','{}')",
           );
+          sqlite.execute('CREATE TABLE habits(id INTEGER PRIMARY KEY)');
+          sqlite.execute('CREATE TABLE habit_logs(habit INTEGER, day INTEGER)');
           sqlite.execute('PRAGMA user_version = 5');
         },
       ),
