@@ -299,77 +299,140 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
     final dates = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
     final refreshed = p.refreshed.toLocal();
+    final data = p.commitDays == null
+        ? null
+        : jsonDecode(p.commitDays!) as Map<String, dynamic>;
+    final streak = data == null
+        ? null
+        : CommitStreak(
+            (data['days'] as List).cast<String>().map(DateTime.parse).toSet(),
+            widget.today,
+          );
+    final colors = theme.colorScheme;
     return Card.filled(
+      clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: Spacing.compact),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: Spacing.related,
+      child: ExpansionTile(
+        key: PageStorageKey((p.repo, p.branch)),
+        onExpansionChanged: (_) => AppHaptics.select(),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        title: Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(p.repo, style: theme.textTheme.titleLarge),
-                ),
-                IconButton.filledTonal(
-                  tooltip: 'Refresh ${p.repo} · ${p.branch}',
-                  onPressed: busy ? null : () => change(false),
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-                PopupMenuButton(
-                  enabled: !busy,
-                  onSelected: (_) => change(true),
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(
-                      value: 'remove',
-                      child: Text('Stop tracking'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            Text(
-              '${p.isPrivate ? "Private · " : ""}${p.status} · ${p.branch}',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.primary,
+            if (p.isPrivate) ...[
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 16,
+                semanticLabel: 'Private',
+              ),
+              const SizedBox(width: 4),
+            ],
+            Expanded(
+              child: Text(
+                p.repo,
+                style: theme.textTheme.titleMedium,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (p.commitDays == null)
-              const Text('Refresh to load commit streaks')
-            else
-              _StreakPanel(p, widget.today),
-            Text('${p.openItems} open issues and pull requests'),
-            Text(
-              'Last repo push · ${p.pushed == null ? "None" : dates.formatMediumDate(p.pushed!.toLocal())}',
-            ),
-            if (busy) const LinearProgressIndicator(),
-            if (error != null)
-              Text(error!, style: TextStyle(color: theme.colorScheme.error)),
-            Text(
-              'Checked ${dates.formatMediumDate(refreshed)} · ${TimeOfDay.fromDateTime(refreshed).format(context)}',
-              style: theme.textTheme.bodySmall,
-            ),
+            if (streak != null) ...[
+              const SizedBox(width: 8),
+              Icon(
+                Icons.local_fire_department_rounded,
+                size: 20,
+                color: colors.primary,
+              ),
+              Text(
+                '${streak.current}',
+                semanticsLabel: '${streak.current} day streak',
+                style: theme.textTheme.labelLarge,
+              ),
+            ],
           ],
         ),
+        subtitle: Text(
+          p.branch,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall,
+        ),
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Spacing.related,
+            children: [
+              const Divider(height: 1),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${p.isPrivate ? "Private" : "Public"} · ${p.status}',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.primary,
+                      ),
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'Refresh ${p.repo} · ${p.branch}',
+                    onPressed: busy ? null : () => change(false),
+                    icon: const Icon(Icons.refresh_rounded),
+                  ),
+                  PopupMenuButton(
+                    enabled: !busy,
+                    onSelected: (_) => change(true),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'remove',
+                        child: Text('Stop tracking'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              Text(
+                '${p.repo} · ${p.branch}',
+                style: theme.textTheme.bodyMedium,
+              ),
+              if (streak == null)
+                const Text('Refresh to load commit streaks')
+              else
+                _StreakPanel(p, streak, data?['limited'] == true),
+              const Divider(height: 16),
+              Text('${p.openItems} open issues and pull requests'),
+              Text(
+                'Last repo push · ${p.pushed == null ? "None" : dates.formatMediumDate(p.pushed!.toLocal())}',
+              ),
+              if (busy) const LinearProgressIndicator(),
+              if (error != null)
+                Text(error!, style: TextStyle(color: theme.colorScheme.error)),
+              Text(
+                'Checked ${dates.formatMediumDate(refreshed)} · ${TimeOfDay.fromDateTime(refreshed).format(context)}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
 class _StreakPanel extends StatelessWidget {
-  const _StreakPanel(this.project, this.today);
+  const _StreakPanel(this.project, this.streak, this.limited);
   final Project project;
-  final DateTime today;
+  final CommitStreak streak;
+  final bool limited;
   @override
   Widget build(BuildContext context) {
-    final data = jsonDecode(project.commitDays!);
-    final days = (data['days'] as List)
-        .cast<String>()
-        .map(DateTime.parse)
-        .toSet();
-    final streak = CommitStreak(days, today);
+    final today = streak.today;
+    final days = streak.days;
+    final recorded = days.where((d) => !d.isAfter(today)).toList()..sort();
+    final activeDays = recorded
+        .where((d) => today.difference(d).inDays < 30)
+        .length;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dates = MaterialLocalizations.of(context);
@@ -423,8 +486,14 @@ class _StreakPanel extends StatelessWidget {
           }),
         ),
         Text(
-          '${project.author == null ? "All contributors" : "@${project.author}"} · ${data["limited"] == true ? "Latest 500 commits" : "Commit days"}',
+          '${project.author == null ? "All contributors" : "@${project.author}"} · ${limited ? "Latest 500 commits" : "Commit days"}',
           style: theme.textTheme.labelMedium,
+        ),
+        Text(
+          '$activeDays active ${activeDays == 1 ? "day" : "days"} in the last 30 days',
+        ),
+        Text(
+          'Last commit · ${recorded.isEmpty ? "None" : dates.formatMediumDate(recorded.last)}',
         ),
       ],
     );

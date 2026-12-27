@@ -162,11 +162,23 @@ void main() {
       await tester.tap(find.text('Track project'));
       await tester.pumpAndSettle();
     }
+    expect(find.textContaining('open issues and pull requests'), findsNothing);
+    Future<void> toggleProject(String name) async {
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+
+    await toggleProject('team/second');
+    expect(find.text('2 open issues and pull requests'), findsOneWidget);
+    expect(find.text('0 active days in the last 30 days'), findsOneWidget);
+    await toggleProject('team/second');
+    expect(find.textContaining('open issues and pull requests'), findsNothing);
+    await toggleProject('team/first');
     await tester.tap(find.byTooltip('Refresh team/first · main'));
     await tester.pumpAndSettle();
     expect(find.text('3 open issues and pull requests'), findsOneWidget);
     expect(find.text('@alex · Commit days'), findsOneWidget);
-    expect(find.text('2 open issues and pull requests'), findsOneWidget);
+    expect(find.text('2 open issues and pull requests'), findsNothing);
     await tester.tap(find.byType(PopupMenuButton<String>).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Stop tracking'));
