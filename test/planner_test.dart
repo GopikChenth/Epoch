@@ -317,8 +317,13 @@ void main() {
           sqlite.execute(
             "INSERT INTO projects VALUES('a/b','main','Active',0,NULL,10,'alex','{}')",
           );
-          sqlite.execute('CREATE TABLE habits(id INTEGER PRIMARY KEY)');
+          sqlite.execute(
+            'CREATE TABLE habits(id INTEGER PRIMARY KEY, first_day INTEGER)',
+          );
           sqlite.execute('CREATE TABLE habit_logs(habit INTEGER, day INTEGER)');
+          sqlite.execute(
+            'CREATE TABLE tasks(id INTEGER PRIMARY KEY, title TEXT, day INTEGER, done INTEGER, reminder_minutes INTEGER)',
+          );
           sqlite.execute('PRAGMA user_version = 5');
         },
       ),

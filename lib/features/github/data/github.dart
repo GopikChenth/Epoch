@@ -9,7 +9,20 @@ final projectsProvider = StreamProvider((ref) {
   final db = ref.watch(databaseProvider);
   return db.select(db.projects).watch();
 });
-final fetchProjectProvider = Provider((ref) => fetchProject);
+final githubClientProvider = Provider((ref) {
+  final client = GitHubClient();
+  ref.onDispose(client.close);
+  return client;
+});
+final fetchProjectProvider =
+    Provider<
+      Future<Project> Function(
+        String repo,
+        String? author,
+        String? branch,
+        String? token,
+      )
+    >((ref) => ref.watch(githubClientProvider).fetch);
 final sessionTokensProvider = Provider((ref) => <String, String>{});
 
 String? repositoryName(String input) {
@@ -25,74 +38,253 @@ String? repositoryName(String input) {
   return repo;
 }
 
-Future<Project> fetchProject(
-  String repo,
-  String? author,
-  String? branch,
-  String? token,
-) async {
-  final client = HttpClient()..userAgent = 'Epoch-Planner';
-  try {
+class _CachedEntry {
+  _CachedEntry({this.etag, this.data, this.token});
+  final String? etag;
+  final dynamic data;
+  final String? token;
+}
+
+class _CachedCommits {
+  _CachedCommits({
+    required this.days,
+    required this.limited,
+    required this.author,
+    required this.pushed,
+  });
+  final Set<DateTime> days;
+  final bool limited;
+  final String? author;
+  final DateTime? pushed;
+}
+
+class _HttpResult {
+  const _HttpResult({this.data, this.etag, this.notModified = false});
+  final dynamic data;
+  final String? etag;
+  final bool notModified;
+}
+
+final _jsonUtf8Decoder = json.fuse(utf8).decoder;
+
+class GitHubClient {
+  GitHubClient({HttpClient Function()? clientFactory, this.baseUri})
+    : _clientFactory = clientFactory ?? _defaultClient;
+
+  static HttpClient _defaultClient() => HttpClient()..userAgent = 'Epoch-Planner';
+
+  final HttpClient Function() _clientFactory;
+  final Uri? baseUri;
+  HttpClient? _client;
+  final _responses = <String, _CachedEntry>{};
+  final _projects = <(String, String), Project>{};
+
+  HttpClient get _http => _client ??= _clientFactory();
+
+  Uri _endpoint(String path, [Map<String, String>? query]) {
+    final base = baseUri;
+    if (base == null) return Uri.https('api.github.com', path, query);
+    return base.replace(path: path, queryParameters: query);
+  }
+
+  /// Seeds the in-memory cache with a persisted project so refreshes can skip
+  /// unchanged commit histories even after an app restart.
+  void seed(Project project) {
+    _projects.putIfAbsent((project.repo, project.branch), () => project);
+  }
+
+  void evict(String repo) {
+    final prefix = '/repos/$repo';
+    _responses.removeWhere((key, _) {
+      final path = Uri.parse(key).path;
+      return path == prefix || path.startsWith('$prefix/');
+    });
+    _projects.removeWhere((key, _) => key.$1 == repo);
+  }
+
+  void close() {
+    _client?.close(force: true);
+    _client = null;
+    _responses.clear();
+    _projects.clear();
+  }
+
+  Future<Project> fetch(
+    String repo,
+    String? author,
+    String? branch,
+    String? token,
+  ) async {
+    Future<_HttpResult> read(Uri url, {bool useCache = true}) async {
+      final cacheKey = url.toString();
+      final cached = useCache ? _responses[cacheKey] : null;
+      final canSendEtag = cached?.etag != null && cached?.token == token;
+      final request = await _http.getUrl(url);
+      request.followRedirects = false;
+      if (token != null) {
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
+      if (canSendEtag) {
+        request.headers.set(HttpHeaders.ifNoneMatchHeader, cached!.etag!);
+      }
+      final response = await request.close();
+      if (response.statusCode == 304 && canSendEtag) {
+        await response.drain<void>();
+        return _HttpResult(
+          data: cached!.data,
+          etag: cached.etag,
+          notModified: true,
+        );
+      }
+      if (response.statusCode == 401) {
+        await response.drain<void>();
+        evict(repo);
+        throw const FormatException(
+          'GitHub rejected the token. Check its expiry and try again.',
+        );
+      }
+      if (response.statusCode == 422) {
+        await response.drain<void>();
+        throw const FormatException('Check the branch name and username.');
+      }
+      if (response.statusCode == 409 && url.path.endsWith('/commits')) {
+        await response.drain<void>();
+        return const _HttpResult(data: []);
+      }
+      if (response.statusCode == 404) {
+        await response.drain<void>();
+        evict(repo);
+        throw const FormatException(
+          'Check the repository, branch and private access permissions.',
+        );
+      }
+      if ([403, 429].contains(response.statusCode)) {
+        await response.drain<void>();
+        if (response.statusCode == 403) evict(repo);
+        throw const FormatException(
+          'Check read access or try again after the GitHub rate limit resets.',
+        );
+      }
+      if (response.statusCode != 200) {
+        await response.drain<void>();
+        throw const HttpException('GitHub unavailable');
+      }
+      final body = await _jsonUtf8Decoder.bind(response).single;
+      final etag = response.headers.value(HttpHeaders.etagHeader);
+      if (useCache && etag != null) {
+        _responses[cacheKey] = _CachedEntry(
+          etag: etag,
+          data: body,
+          token: token,
+        );
+      }
+      return _HttpResult(data: body, etag: etag);
+    }
+
+    Uri commitsUri(String selectedBranch, int page, {String? since}) =>
+        _endpoint('/repos/$repo/commits', {
+          'sha': selectedBranch,
+          'author': ?author,
+          'since': ?since,
+          'page': '$page',
+          'per_page': '100',
+        });
+
+    _CachedCommits? parsePrevious(Project? prev) {
+      if (prev == null || prev.commitDays == null || prev.author != author) {
+        return null;
+      }
+      final map = jsonDecode(prev.commitDays!) as Map<String, dynamic>;
+      final days = (map['days'] as List)
+          .cast<String>()
+          .map(DateTime.parse)
+          .toSet();
+      return _CachedCommits(
+        days: days,
+        limited: map['limited'] == true,
+        author: prev.author,
+        pushed: prev.pushed,
+      );
+    }
+
     return await (() async {
-      Future<dynamic> read(Uri url) async {
-        final request = await client.getUrl(url);
-        request.followRedirects = false;
-        if (token != null) {
-          request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-        }
-        final response = await request.close();
-        if (response.statusCode == 401) {
-          throw const FormatException(
-            'GitHub rejected the token. Check its expiry and try again.',
-          );
-        }
-        if (response.statusCode == 422) {
-          throw const FormatException('Check the branch name and username.');
-        }
-        if (response.statusCode == 409 && url.path.endsWith('/commits')) {
-          await response.drain<void>();
-          return [];
-        }
-        if (response.statusCode == 404) {
-          throw const FormatException(
-            'Check the repository, branch and private access permissions.',
-          );
-        }
-        if ([403, 429].contains(response.statusCode)) {
-          throw const FormatException(
-            'Check read access or try again after the GitHub rate limit resets.',
-          );
-        }
-        if (response.statusCode != 200) {
-          throw const HttpException('GitHub unavailable');
-        }
-        return jsonDecode(await utf8.decoder.bind(response).join());
+      final previous = branch == null ? null : _projects[(repo, branch)];
+      final prevCommits = parsePrevious(previous);
+
+      // When adding a known branch with no cached state, fetch repo metadata
+      // and the first page of commits in parallel to save a round-trip.
+      _HttpResult? prefetchedCommits;
+      final _HttpResult repoResult;
+      if (branch != null && prevCommits == null) {
+        final results = await Future.wait([
+          read(_endpoint('/repos/$repo')),
+          read(commitsUri(branch, 1)),
+        ]);
+        repoResult = results[0];
+        prefetchedCommits = results[1];
+      } else {
+        repoResult = await read(_endpoint('/repos/$repo'));
       }
 
-      final data = await read(Uri.https('api.github.com', '/repos/$repo'));
+      final data = repoResult.data as Map<String, dynamic>;
       final String selectedBranch = branch ?? data['default_branch'];
-      final days = <DateTime>{};
-      var count = 0;
-      for (var page = 1; page <= 5; page++) {
-        final List commits = await read(
-          Uri.https('api.github.com', '/repos/$repo/commits', {
-            'sha': selectedBranch,
-            'author': ?author,
-            'page': '$page',
-            'per_page': '100',
-          }),
-        );
-        count += commits.length;
-        for (final entry in commits) {
-          days.add(CommitStreak.localDay(entry['commit']['author']['date']));
+      final pushed = DateTime.tryParse(data['pushed_at'] ?? '');
+      final activePrevious =
+          previous ?? _projects[(repo, selectedBranch)];
+      final activePrevCommits = prevCommits ?? parsePrevious(activePrevious);
+
+      final Set<DateTime> days;
+      final bool limited;
+      final unchanged =
+          activePrevCommits != null &&
+          (repoResult.notModified ||
+              (pushed != null && activePrevCommits.pushed == pushed));
+
+      if (unchanged) {
+        days = activePrevCommits.days;
+        limited = activePrevCommits.limited;
+      } else {
+        // Use a 2-day buffer on incremental fetches to absorb timezone skew
+        // and differences between committer date (`since`) and author date.
+        DateTime? latest;
+        if (activePrevCommits != null && activePrevCommits.days.isNotEmpty) {
+          for (final d in activePrevCommits.days) {
+            if (latest == null || d.isAfter(latest)) latest = d;
+          }
         }
-        if (commits.length < 100) break;
+        final since = latest
+            ?.subtract(const Duration(days: 2))
+            .toUtc()
+            .toIso8601String();
+        days = since == null ? <DateTime>{} : {...activePrevCommits!.days};
+        var count = 0;
+        var hitLimit = false;
+        for (var page = 1; page <= 5; page++) {
+          final result = page == 1 && prefetchedCommits != null
+              ? prefetchedCommits
+              : await read(
+                  commitsUri(selectedBranch, page, since: since),
+                  useCache: since == null,
+                );
+          final List commits = result.data as List;
+          count += commits.length;
+          for (final entry in commits) {
+            days.add(CommitStreak.localDay(entry['commit']['author']['date']));
+          }
+          if (commits.length < 100) break;
+          if (page == 5) hitLimit = true;
+        }
+        limited =
+            hitLimit ||
+            count == 500 ||
+            (since != null && activePrevCommits!.limited);
       }
-      return Project(
+
+      final project = Project(
         author: author,
         commitDays: jsonEncode({
           'days': days.map((d) => d.toIso8601String()).toList(),
-          'limited': count == 500,
+          'limited': limited,
         }),
         repo: repo,
         branch: selectedBranch,
@@ -103,11 +295,25 @@ Future<Project> fetchProject(
             ? 'Disabled'
             : 'Active',
         openItems: data['open_issues_count'],
-        pushed: DateTime.tryParse(data['pushed_at'] ?? ''),
+        pushed: pushed,
         refreshed: DateTime.now(),
       );
+      _projects[(repo, selectedBranch)] = project;
+      return project;
     })().timeout(const Duration(seconds: 30));
+  }
+}
+
+Future<Project> fetchProject(
+  String repo,
+  String? author,
+  String? branch,
+  String? token,
+) async {
+  final client = GitHubClient();
+  try {
+    return await client.fetch(repo, author, branch, token);
   } finally {
-    client.close(force: true);
+    client.close();
   }
 }

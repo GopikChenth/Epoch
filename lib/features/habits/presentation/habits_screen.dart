@@ -4,7 +4,7 @@ import '../../today/presentation/planner_page.dart';
 import 'habit_card.dart';
 import '../../../shared/spacing.dart';
 
-class HabitsScreen extends StatelessWidget {
+class HabitsScreen extends StatefulWidget {
   const HabitsScreen({
     super.key,
     required this.day,
@@ -16,22 +16,37 @@ class HabitsScreen extends StatelessWidget {
   final ValueChanged<DateTime> onSelect;
 
   @override
-  Widget build(BuildContext context) => PlannerPage(
-    kind: Kind.habit,
-    day: day,
-    today: today,
-    select: onSelect,
-    buildList:
-        (
-          items, {
-          required onToggle,
-          required onEdit,
-          required onDelete,
-        }) => Column(
-          spacing: Spacing.compact,
-          children: [
-            for (final item in items)
-              HabitCard(
+  State<HabitsScreen> createState() => _HabitsScreenState();
+}
+
+class _HabitsScreenState extends State<HabitsScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final day = widget.day;
+    final today = widget.today;
+    final onSelect = widget.onSelect;
+    return PlannerPage(
+      kind: Kind.habit,
+      day: day,
+      today: today,
+      select: onSelect,
+      buildSliver:
+          (
+            items, {
+            required onToggle,
+            required onEdit,
+            required onDelete,
+          }) => SliverList.separated(
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(height: Spacing.compact),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return HabitCard(
                 key: ValueKey(item.id),
                 id: item.id,
                 title: item.title,
@@ -93,8 +108,9 @@ class HabitsScreen extends StatelessWidget {
                 onToggle: () => onToggle(item),
                 onEdit: () => onEdit(item),
                 onDelete: () => onDelete(item),
-              ),
-          ],
-        ),
-  );
+              );
+            },
+          ),
+    );
+  }
 }

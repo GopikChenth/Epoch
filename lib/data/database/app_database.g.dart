@@ -1833,6 +1833,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $HabitLogsTable habitLogs = $HabitLogsTable(this);
   late final $TasksTable tasks = $TasksTable(this);
   late final $ProjectsTable projects = $ProjectsTable(this);
+  late final Index habitsFirstDayIdx = Index(
+    'habits_first_day_idx',
+    'CREATE INDEX habits_first_day_idx ON habits (first_day)',
+  );
+  late final Index tasksDayIdx = Index(
+    'tasks_day_idx',
+    'CREATE INDEX tasks_day_idx ON tasks (day)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1842,6 +1850,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     habitLogs,
     tasks,
     projects,
+    habitsFirstDayIdx,
+    tasksDayIdx,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([

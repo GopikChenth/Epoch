@@ -23,13 +23,13 @@ class PlannerPage extends ConsumerStatefulWidget {
     required this.day,
     required this.today,
     required this.select,
-    required this.buildList,
+    required this.buildSliver,
   });
 
   final Kind kind;
   final DateTime day, today;
   final ValueChanged<DateTime> select;
-  final PlannerListBuilder buildList;
+  final PlannerListBuilder buildSliver;
 
   @override
   ConsumerState<PlannerPage> createState() => _PlannerPageState();
@@ -157,16 +157,15 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final dates = MaterialLocalizations.of(context);
     final kind = widget.kind;
     final habit = kind == Kind.habit;
-    final plan = ref
-        .watch(planProvider(day))
-        .whenData(
-          (entries) => entries.where((entry) => entry.kind == kind).toList(),
-        );
+    final plan = ref.watch(
+      habit ? habitsForDayProvider(day) : tasksForDayProvider(day),
+    );
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final items = plan.value ?? [];
     final done = items.where((e) => e.done).length;
     final wide = MediaQuery.sizeOf(context).width >= 800;
+    final pagePadding = Spacing.page(wide);
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -200,113 +199,140 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                   ],
                 ),
                 SliverPadding(
-                  padding: Spacing.page(wide),
-                  sliver: SliverList.list(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
+                  padding: EdgeInsets.fromLTRB(
+                    pagePadding.left,
+                    pagePadding.top,
+                    pagePadding.right,
+                    items.isEmpty ? pagePadding.bottom : 24,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    habit ? 'Habits' : 'Tasks',
+                                    style: theme.textTheme.displayLarge!
+                                        .copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: -2,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    dates.formatFullDate(day),
+                                    style: theme.textTheme.bodyLarge!.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (items.isNotEmpty)
+                              Semantics(
+                                label: '$done of ${items.length} complete',
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    RepaintBoundary(
+                                      child: TweenAnimationBuilder<double>(
+                                        duration:
+                                            MediaQuery.disableAnimationsOf(
+                                              context,
+                                            )
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 450),
+                                        curve: Curves.easeOutCubic,
+                                        tween: Tween(end: done / items.length),
+                                        builder: (_, value, _) => TickerMode(
+                                          enabled: false,
+                                          child: MECircularProgressIndicator(
+                                            value: value,
+                                            size: 88,
+                                            waves: 8,
+                                            amplitude: 1.4,
+                                            strokeWidth: 6,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '$done/${items.length}',
+                                      style: theme.textTheme.titleLarge!
+                                          .copyWith(
+                                            color: colors.primary,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (plan.isLoading && !plan.hasValue) ...[
+                          const SizedBox(height: 24),
+                          const LinearProgressIndicator(),
+                        ] else if (plan.hasError && !plan.hasValue) ...[
+                          const SizedBox(height: 24),
+                          TextButton(
+                            onPressed: () => ref.invalidate(
+                              habit
+                                  ? habitsForDayProvider(day)
+                                  : tasksForDayProvider(day),
+                            ),
+                            child: const Text('Could not load plan. Retry'),
+                          ),
+                        ] else if (items.isEmpty) ...[
+                          const SizedBox(height: 24),
+                          Padding(
+                            padding: EdgeInsets.only(top: wide ? 64 : 32),
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  habit ? 'Habits' : 'Tasks',
-                                  style: theme.textTheme.displayLarge!.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -2,
+                                ExpressiveIconContainer(
+                                  size: 112,
+                                  shape: ExpressiveShape.cookie9Sided,
+                                  backgroundColor: colors.tertiaryContainer,
+                                  child: Icon(
+                                    Icons.event_available_rounded,
+                                    size: 52,
+                                    color: colors.onTertiaryContainer,
                                   ),
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 24),
                                 Text(
-                                  dates.formatFullDate(day),
-                                  style: theme.textTheme.bodyLarge!.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
+                                  habit
+                                      ? 'No habits for this day'
+                                      : 'No tasks for this day',
+                                  style: theme.textTheme.headlineSmall,
                                 ),
                               ],
                             ),
                           ),
-                          if (items.isNotEmpty)
-                            Semantics(
-                              label: '$done of ${items.length} complete',
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  TweenAnimationBuilder<double>(
-                                    duration:
-                                        MediaQuery.disableAnimationsOf(context)
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 450),
-                                    curve: Curves.easeOutCubic,
-                                    tween: Tween(end: done / items.length),
-                                    builder: (_, value, _) => TickerMode(
-                                      enabled: false,
-                                      child: MECircularProgressIndicator(
-                                        value: value,
-                                        size: 88,
-                                        waves: 8,
-                                        amplitude: 1.4,
-                                        strokeWidth: 6,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    '$done/${items.length}',
-                                    style: theme.textTheme.titleLarge!.copyWith(
-                                      color: colors.primary,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
                         ],
-                      ),
-                      const SizedBox(height: 24),
-                      plan.when(
-                        loading: () => const LinearProgressIndicator(),
-                        error: (_, _) => TextButton(
-                          onPressed: () => ref.invalidate(planProvider(day)),
-                          child: const Text('Could not load plan. Retry'),
-                        ),
-                        data: (entries) {
-                          if (entries.isEmpty) {
-                            return Padding(
-                              padding: EdgeInsets.only(top: wide ? 64 : 32),
-                              child: Column(
-                                children: [
-                                  ExpressiveIconContainer(
-                                    size: 112,
-                                    shape: ExpressiveShape.cookie9Sided,
-                                    backgroundColor: colors.tertiaryContainer,
-                                    child: Icon(
-                                      Icons.event_available_rounded,
-                                      size: 52,
-                                      color: colors.onTertiaryContainer,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 24),
-                                  Text(
-                                    habit
-                                        ? 'No habits for this day'
-                                        : 'No tasks for this day',
-                                    style: theme.textTheme.headlineSmall,
-                                  ),
-                                ],
-                              ),
-                            );
-                          }
-                          return widget.buildList(
-                            entries,
-                            onToggle: toggle,
-                            onEdit: edit,
-                            onDelete: remove,
-                          );
-                        },
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
+                if (items.isNotEmpty)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      pagePadding.left,
+                      0,
+                      pagePadding.right,
+                      pagePadding.bottom,
+                    ),
+                    sliver: widget.buildSliver(
+                      items,
+                      onToggle: toggle,
+                      onEdit: edit,
+                      onDelete: remove,
+                    ),
+                  ),
               ],
             ),
           ),

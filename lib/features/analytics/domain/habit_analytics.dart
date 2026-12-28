@@ -46,7 +46,8 @@ class HabitAnalytics {
         }
       }
       for (final date in habit.completed) {
-        if (!date.isAfter(today) &&
+        if (!date.isBefore(start) &&
+            !date.isAfter(stop) &&
             !date.isBefore(habit.firstDay) &&
             habit.options.scheduled(date)) {
           activity.update(date, (n) => n + 1, ifAbsent: () => 1);
@@ -54,6 +55,25 @@ class HabitAnalytics {
       }
     }
   }
+
+  static List<int> dailyCounts(
+    List<HabitHistory> histories,
+    DateTime weekStart,
+    DateTime today,
+  ) => List.generate(7, (i) {
+    final date = weekStart.add(Duration(days: i));
+    if (date.isAfter(today)) return 0;
+    var count = 0;
+    for (final habit in histories) {
+      if (!date.isBefore(habit.firstDay) &&
+          habit.options.scheduled(date) &&
+          habit.completed.contains(date)) {
+        count++;
+      }
+    }
+    return count;
+  });
+
   final activity = <DateTime, int>{};
   int completed = 0, missed = 0;
   int get total => completed + missed;

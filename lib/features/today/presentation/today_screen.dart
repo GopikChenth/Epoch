@@ -18,28 +18,53 @@ class TodayScreen extends ConsumerStatefulWidget {
   ConsumerState<TodayScreen> createState() => _TodayScreenState();
 }
 
-class _TodayScreenState extends ConsumerState<TodayScreen> {
+class _TodayScreenState extends ConsumerState<TodayScreen>
+    with WidgetsBindingObserver {
   int _page = 1;
   ({Kind? kind, DateTime day})? _editor;
   final _pages = PageController(initialPage: 1);
   DateTime _today = calendarDay(DateTime.now());
   DateTime? _selected;
-  late final Timer _clock;
+  Timer? _clock;
 
   @override
   void initState() {
     super.initState();
-    _clock = Timer.periodic(const Duration(seconds: 20), (_) {
-      final now = calendarDay(DateTime.now());
-      if (now != _today) {
-        setState(() => _today = now);
-      }
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleMidnightTick();
+  }
+
+  void _syncToday() {
+    final now = calendarDay(DateTime.now());
+    if (now != _today) {
+      setState(() => _today = now);
+    }
+  }
+
+  void _scheduleMidnightTick() {
+    _clock?.cancel();
+    final now = DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    final delay = nextMidnight.difference(now) + const Duration(milliseconds: 50);
+    _clock = Timer(delay, () {
+      if (!mounted) return;
+      _syncToday();
+      _scheduleMidnightTick();
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncToday();
+      _scheduleMidnightTick();
+    }
+  }
+
+  @override
   void dispose() {
-    _clock.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _clock?.cancel();
     _pages.dispose();
     super.dispose();
   }

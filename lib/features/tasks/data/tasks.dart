@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+@TableIndex(name: 'tasks_day_idx', columns: {#day})
 class Tasks extends Table {
   IntColumn get reminderMinutes => integer().nullable()();
   IntColumn get id => integer().autoIncrement()();

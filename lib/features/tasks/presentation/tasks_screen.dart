@@ -3,7 +3,7 @@ import 'package:expressive_ui_kit/expressive_ui_kit.dart';
 import '../../today/domain/plan.dart';
 import '../../today/presentation/planner_page.dart';
 
-class TasksScreen extends StatelessWidget {
+class TasksScreen extends StatefulWidget {
   const TasksScreen({
     super.key,
     required this.day,
@@ -15,22 +15,43 @@ class TasksScreen extends StatelessWidget {
   final ValueChanged<DateTime> onSelect;
 
   @override
-  Widget build(BuildContext context) => PlannerPage(
-    kind: Kind.task,
-    day: day,
-    today: today,
-    select: onSelect,
-    buildList:
-        (
-          items, {
-          required onToggle,
-          required onEdit,
-          required onDelete,
-        }) => MEListGroup(
-          children: [
-            for (final item in items)
-              MEListTile(
+  State<TasksScreen> createState() => _TasksScreenState();
+}
+
+class _TasksScreenState extends State<TasksScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return PlannerPage(
+      kind: Kind.task,
+      day: widget.day,
+      today: widget.today,
+      select: widget.onSelect,
+      buildSliver:
+          (
+            items, {
+            required onToggle,
+            required onEdit,
+            required onDelete,
+          }) => SliverList.separated(
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 2),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              final position = items.length == 1
+                  ? MEListPosition.only
+                  : index == 0
+                  ? MEListPosition.first
+                  : index == items.length - 1
+                  ? MEListPosition.last
+                  : MEListPosition.middle;
+              return MEListTile(
                 key: ValueKey(item.id),
+                position: position,
                 title: Text(
                   item.title,
                   style: TextStyle(
@@ -61,8 +82,9 @@ class TasksScreen extends StatelessWidget {
                     PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),
-              ),
-          ],
-        ),
-  );
+              );
+            },
+          ),
+    );
+  }
 }

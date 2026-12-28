@@ -9,7 +9,7 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -43,7 +43,15 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(habits, habits.reminder);
         await m.addColumn(habitLogs, habitLogs.amount);
       }
+      if (from < 8) {
+        await m.createIndex(tasksDayIdx);
+        await m.createIndex(habitsFirstDayIdx);
+      }
     },
-    beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
+    beforeOpen: (_) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+      await customStatement('PRAGMA busy_timeout = 5000');
+      await customStatement('PRAGMA journal_mode = WAL');
+    },
   );
 }

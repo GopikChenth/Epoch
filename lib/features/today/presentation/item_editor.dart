@@ -397,7 +397,6 @@ class _ItemEditorState extends State<ItemEditor> {
               controller: input,
               autofocus: widget.onSubmit == null,
               maxLength: 80,
-              onChanged: (_) => setState(() {}),
               onSubmitted: (_) => submit(),
               decoration: InputDecoration(
                 labelText: 'Title',
@@ -486,43 +485,56 @@ class _ItemEditorState extends State<ItemEditor> {
                   ),
                 ],
               ),
-              if (measurable) ...[
-                Row(
-                  spacing: Spacing.section,
+              if (measurable)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: target,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                    Row(
+                      spacing: Spacing.section,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: target,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Daily goal',
+                              hintText: '8',
+                            ),
+                          ),
                         ),
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: 'Daily goal',
-                          hintText: '8',
+                        Expanded(
+                          child: TextField(
+                            controller: unit,
+                            maxLength: 20,
+                            decoration: const InputDecoration(
+                              labelText: 'Unit',
+                              hintText: 'glasses',
+                              counterText: '',
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                    Expanded(
-                      child: TextField(
-                        controller: unit,
-                        maxLength: 20,
-                        decoration: const InputDecoration(
-                          labelText: 'Unit',
-                          hintText: 'glasses',
-                          counterText: '',
-                        ),
-                      ),
+                    ListenableBuilder(
+                      listenable: target,
+                      builder: (_, _) {
+                        if (target.text.isEmpty ||
+                            (goal?.isFinite == true && goal! > 0)) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: Spacing.section),
+                          child: Text(
+                            'Enter a positive goal',
+                            style: TextStyle(color: colors.error),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),
-                if (target.text.isNotEmpty &&
-                    (goal?.isFinite != true || goal! <= 0))
-                  Text(
-                    'Enter a positive goal',
-                    style: TextStyle(color: colors.error),
-                  ),
-              ],
             ],
             if (widget.item?.history case final history?)
               if (!history.firstDay.isAfter(calendarDay(DateTime.now())))
@@ -601,9 +613,12 @@ class _ItemEditorState extends State<ItemEditor> {
           onPressed: widget.onCancel ?? () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: valid ? submit : null,
-          child: const Text('Save'),
+        ListenableBuilder(
+          listenable: Listenable.merge([input, target]),
+          builder: (_, _) => FilledButton(
+            onPressed: valid ? submit : null,
+            child: const Text('Save'),
+          ),
         ),
       ],
     );

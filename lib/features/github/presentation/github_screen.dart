@@ -18,8 +18,9 @@ Future<Project?> _load(
   String repo,
   String? author,
   String? branch,
-  bool private,
-) async {
+  bool private, {
+  Project? previous,
+}) async {
   final tokens = ref.read(sessionTokensProvider);
   String? token = private ? tokens[repo] : null;
   if (private && token == null) {
@@ -62,6 +63,9 @@ Future<Project?> _load(
     if (token.isEmpty) {
       throw const FormatException('Enter a GitHub token to connect.');
     }
+  }
+  if (previous != null) {
+    ref.read(githubClientProvider).seed(previous);
   }
   try {
     final result = await ref.read(fetchProjectProvider)(
@@ -200,54 +204,131 @@ class _ProjectEditorState extends ConsumerState<ProjectEditor> {
   );
 }
 
-class GitHubScreen extends ConsumerWidget {
+class GitHubScreen extends ConsumerStatefulWidget {
   const GitHubScreen({super.key, required this.today});
   final DateTime today;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GitHubScreen> createState() => _GitHubScreenState();
+}
+
+class _GitHubScreenState extends ConsumerState<GitHubScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
     final projects = ref.watch(projectsProvider);
+    final padding = Spacing.page(MediaQuery.sizeOf(context).width >= 800);
+    final title = Text(
+      'GitHub',
+      style: Theme.of(
+        context,
+      ).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.bold),
+    );
     return SafeArea(
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: Spacing.page(MediaQuery.sizeOf(context).width >= 800),
-            children: [
-              Text(
-                'GitHub',
-                style: Theme.of(
-                  context,
-                ).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              ...projects.when(
-                loading: () => [const LinearProgressIndicator()],
-                error: (_, _) => [const Text('Could not load saved projects.')],
-                data: (items) => items.isEmpty
-                    ? [
-                        const Text(
-                          'Tap + to track a GitHub repository or branch.',
-                        ),
-                      ]
-                    : [
-                        Text(
-                          '${items.length} tracked ${items.length == 1 ? "branch" : "branches"}',
-                        ),
-                        const SizedBox(height: 24),
-                        for (final p in items)
-                          _ProjectCard(
-                            p,
-                            today,
-                            key: ValueKey((p.repo, p.branch)),
+          child: projects.when(
+            loading: () => ListView(
+              padding: padding,
+              children: [
+                title,
+                const SizedBox(height: 8),
+                const LinearProgressIndicator(),
+              ],
+            ),
+            error: (_, _) => ListView(
+              padding: padding,
+              children: [
+                title,
+                const SizedBox(height: 8),
+                const Text('Could not load saved projects.'),
+              ],
+            ),
+            data: (items) {
+              if (items.isEmpty) {
+                return ListView(
+                  padding: padding,
+                  children: [
+                    title,
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Tap + to track a GitHub repository or branch.',
+                    ),
+                  ],
+                );
+              }
+              return ListView.builder(
+                padding: padding,
+                itemCount: items.length + 1,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          title,
+                          const SizedBox(height: 8),
+                          Text(
+                            '${items.length} tracked ${items.length == 1 ? "branch" : "branches"}',
                           ),
-                      ],
-              ),
-            ],
+                        ],
+                      ),
+                    );
+                  }
+                  final p = items[index - 1];
+                  return _ProjectCard(
+                    p,
+                    widget.today,
+                    key: ValueKey((p.repo, p.branch)),
+                  );
+                },
+              );
+            },
           ),
         ),
       ),
     );
   }
+}
+
+class _CommitSummary {
+  factory _CommitSummary.parse(String raw, DateTime today) {
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final days = (data['days'] as List)
+        .cast<String>()
+        .map(DateTime.parse)
+        .toSet();
+    var activeDays = 0;
+    DateTime? lastCommit;
+    for (final d in days) {
+      if (d.isAfter(today)) continue;
+      if (today.difference(d).inDays < 30) activeDays++;
+      if (lastCommit == null || d.isAfter(lastCommit)) lastCommit = d;
+    }
+    return _CommitSummary._(
+      streak: CommitStreak(days, today),
+      limited: data['limited'] == true,
+      activeDays: activeDays,
+      lastCommit: lastCommit,
+    );
+  }
+
+  const _CommitSummary._({
+    required this.streak,
+    required this.limited,
+    required this.activeDays,
+    required this.lastCommit,
+  });
+
+  final CommitStreak streak;
+  final bool limited;
+  final int activeDays;
+  final DateTime? lastCommit;
 }
 
 class _ProjectCard extends ConsumerStatefulWidget {
@@ -261,6 +342,28 @@ class _ProjectCard extends ConsumerStatefulWidget {
 class _ProjectCardState extends ConsumerState<_ProjectCard> {
   bool busy = false;
   String? error;
+  _CommitSummary? _summary;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncSummary();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProjectCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.project.commitDays != widget.project.commitDays ||
+        oldWidget.today != widget.today) {
+      _syncSummary();
+    }
+  }
+
+  void _syncSummary() {
+    final raw = widget.project.commitDays;
+    _summary = raw == null ? null : _CommitSummary.parse(raw, widget.today);
+  }
+
   Future<void> change(bool remove) async {
     setState(() {
       busy = true;
@@ -271,6 +374,7 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
       final p = widget.project;
       if (remove) {
         ref.read(sessionTokensProvider).remove(p.repo);
+        ref.read(githubClientProvider).evict(p.repo);
         await db.delete(db.projects).delete(p);
         AppHaptics.remove();
       } else {
@@ -281,6 +385,7 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
           p.author,
           p.branch,
           p.isPrivate,
+          previous: p,
         );
         if (updated == null) return;
         await db.update(db.projects).replace(updated);
@@ -299,15 +404,8 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
     final dates = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
     final refreshed = p.refreshed.toLocal();
-    final data = p.commitDays == null
-        ? null
-        : jsonDecode(p.commitDays!) as Map<String, dynamic>;
-    final streak = data == null
-        ? null
-        : CommitStreak(
-            (data['days'] as List).cast<String>().map(DateTime.parse).toSet(),
-            widget.today,
-          );
+    final summary = _summary;
+    final streak = summary?.streak;
     final colors = theme.colorScheme;
     return Card.filled(
       clipBehavior: Clip.antiAlias,
@@ -396,10 +494,10 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
                 '${p.repo} · ${p.branch}',
                 style: theme.textTheme.bodyMedium,
               ),
-              if (streak == null)
+              if (summary == null)
                 const Text('Refresh to load commit streaks')
               else
-                _StreakPanel(p, streak, data?['limited'] == true),
+                _StreakPanel(p, summary),
               const Divider(height: 16),
               Text('${p.openItems} open issues and pull requests'),
               Text(
@@ -421,18 +519,17 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
 }
 
 class _StreakPanel extends StatelessWidget {
-  const _StreakPanel(this.project, this.streak, this.limited);
+  const _StreakPanel(this.project, this.summary);
   final Project project;
-  final CommitStreak streak;
-  final bool limited;
+  final _CommitSummary summary;
   @override
   Widget build(BuildContext context) {
+    final streak = summary.streak;
     final today = streak.today;
     final days = streak.days;
-    final recorded = days.where((d) => !d.isAfter(today)).toList()..sort();
-    final activeDays = recorded
-        .where((d) => today.difference(d).inDays < 30)
-        .length;
+    final activeDays = summary.activeDays;
+    final lastCommit = summary.lastCommit;
+    final limited = summary.limited;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dates = MaterialLocalizations.of(context);
@@ -493,7 +590,7 @@ class _StreakPanel extends StatelessWidget {
           '$activeDays active ${activeDays == 1 ? "day" : "days"} in the last 30 days',
         ),
         Text(
-          'Last commit · ${recorded.isEmpty ? "None" : dates.formatMediumDate(recorded.last)}',
+          'Last commit · ${lastCommit == null ? "None" : dates.formatMediumDate(lastCommit)}',
         ),
       ],
     );

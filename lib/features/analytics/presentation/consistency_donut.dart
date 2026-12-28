@@ -53,40 +53,42 @@ class ConsistencyDonut extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 208),
               child: AspectRatio(
                 aspectRatio: 1,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: stats.score),
-                  curve: Curves.easeOutCubic,
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 520),
-                  builder: (_, score, child) => CustomPaint(
-                    painter: _Ring(score, colors.primary, track),
-                    child: child,
-                  ),
-                  child: FractionallySizedBox(
-                    widthFactor: .64,
-                    heightFactor: .64,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            stats.total == 0
-                                ? '—'
-                                : '${(stats.score * 100).round()}%',
-                            style: theme.textTheme.displaySmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -1.5,
+                child: RepaintBoundary(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: stats.score),
+                    curve: Curves.easeOutCubic,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 520),
+                    builder: (_, score, child) => CustomPaint(
+                      painter: _Ring(score, colors.primary, track),
+                      child: child,
+                    ),
+                    child: FractionallySizedBox(
+                      widthFactor: .64,
+                      heightFactor: .64,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              stats.total == 0
+                                  ? '—'
+                                  : '${(stats.score * 100).round()}%',
+                              style: theme.textTheme.displaySmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -1.5,
+                              ),
                             ),
-                          ),
-                          Text(
-                            summary == null ? 'of goals' : 'Consistency',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
+                            Text(
+                              summary == null ? 'of goals' : 'Consistency',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -140,6 +142,7 @@ class _Ring extends CustomPainter {
       );
       return;
     }
+    final fillPaint = Paint()..style = PaintingStyle.fill;
     const start = -math.pi / 2;
     const turn = 2 * math.pi;
     final sweep = turn * value;
@@ -179,7 +182,7 @@ class _Ring extends CustomPainter {
       line(point(a, outer - corner));
       bend(a, outer, point(a + corner / outer, outer));
       path.close();
-      canvas.drawPath(path, Paint()..color = color);
+      canvas.drawPath(path, fillPaint..color = color);
     }
 
     segment(start, sweep, active);

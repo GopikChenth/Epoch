@@ -25,3 +25,13 @@ final plannerProvider = Provider<Planner>(
 final planProvider = StreamProvider.autoDispose.family<List<Item>, DateTime>(
   (ref, day) => ref.watch(plannerProvider).watch(day),
 );
+
+final habitsForDayProvider = StreamProvider.autoDispose
+    .family<List<Item>, DateTime>(
+      (ref, day) => ref.watch(plannerProvider).watchHabitsForDay(day),
+    );
+
+final tasksForDayProvider = StreamProvider.autoDispose
+    .family<List<Item>, DateTime>(
+      (ref, day) => ref.watch(plannerProvider).watchTasks(day),
+    );

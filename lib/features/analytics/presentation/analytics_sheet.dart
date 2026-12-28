@@ -53,6 +53,70 @@ class _AnalyticsSheetState extends ConsumerState<_AnalyticsSheet> {
   late DateTime focus = widget.habit?.day ?? widget.today;
   late DateTime week = mondayOf(focus);
   bool yearly = false;
+
+  List<HabitHistory>? _cachedHistories;
+  DateTime? _cachedFirst;
+  DateTime? _cachedStart;
+  DateTime? _cachedEnd;
+  HabitAnalytics? _cachedStats;
+  DateTime? _cachedWeek;
+  List<int>? _cachedWeekCounts;
+  HabitHistory? _cachedSingleHistory;
+  HabitAnalytics? _cachedLifetime;
+  int? _cachedStreak;
+  int? _cachedBestStreak;
+
+  void _syncCaches(
+    List<HabitHistory> histories,
+    DateTime start,
+    DateTime end,
+    DateTime today,
+  ) {
+    final sameHistories =
+        _cachedHistories != null &&
+        _cachedHistories!.length == histories.length &&
+        _sameElements(_cachedHistories!, histories);
+    if (!sameHistories) {
+      _cachedHistories = histories;
+      _cachedFirst = histories
+          .map((h) => h.firstDay)
+          .reduce((a, b) => a.isBefore(b) ? a : b);
+      _cachedStats = null;
+      _cachedWeekCounts = null;
+    }
+    if (_cachedStats == null || _cachedStart != start || _cachedEnd != end) {
+      _cachedStart = start;
+      _cachedEnd = end;
+      _cachedStats = HabitAnalytics(histories, start, end, today);
+    }
+    if (_cachedWeekCounts == null || _cachedWeek != week) {
+      _cachedWeek = week;
+      _cachedWeekCounts = HabitAnalytics.dailyCounts(histories, week, today);
+    }
+    final habit = widget.habit;
+    if (habit != null) {
+      final single = histories.single;
+      if (!identical(_cachedSingleHistory, single)) {
+        _cachedSingleHistory = single;
+        _cachedLifetime = HabitAnalytics(
+          [single],
+          single.firstDay,
+          today,
+          today,
+        );
+        _cachedStreak = single.streak(habit.day, today);
+        _cachedBestStreak = single.bestStreak(today);
+      }
+    }
+  }
+
+  static bool _sameElements(List<HabitHistory> a, List<HabitHistory> b) {
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i], b[i])) return false;
+    }
+    return true;
+  }
+
   void move(int by) {
     final target = DateTime.utc(
       focus.year,
@@ -72,7 +136,7 @@ class _AnalyticsSheetState extends ConsumerState<_AnalyticsSheet> {
     final source = habit == null
         ? ref.watch(_histories(today))
         : ref
-              .watch(planProvider(habit.day))
+              .watch(habitsForDayProvider(habit.day))
               .whenData(
                 (items) => [
                   for (final item in items)
@@ -114,7 +178,7 @@ class _AnalyticsSheetState extends ConsumerState<_AnalyticsSheet> {
                 if (habit == null) {
                   ref.invalidate(_histories(today));
                 } else {
-                  ref.invalidate(planProvider(habit.day));
+                  ref.invalidate(habitsForDayProvider(habit.day));
                 }
               },
               child: const Text('Retry loading habits'),
@@ -126,15 +190,11 @@ class _AnalyticsSheetState extends ConsumerState<_AnalyticsSheet> {
                 child: Text('Add a habit to start tracking consistency.'),
               );
             }
-            final first = histories
-                .map((h) => h.firstDay)
-                .reduce((a, b) => a.isBefore(b) ? a : b);
-            final stats = HabitAnalytics(histories, start, end, today);
+            _syncCaches(histories, start, end, today);
+            final first = _cachedFirst!;
+            final stats = _cachedStats!;
             final sunday = week.add(const Duration(days: 6));
-            final counts = List.generate(
-              7,
-              (i) => stats.count(week.add(Duration(days: i))),
-            );
+            final counts = _cachedWeekCounts!;
             final peak = math.max(1, counts.reduce(math.max));
             return Center(
               child: ConstrainedBox(
@@ -150,7 +210,14 @@ class _AnalyticsSheetState extends ConsumerState<_AnalyticsSheet> {
                           letterSpacing: -1,
                         ),
                       ),
-                      _HabitSummary(histories.single, habit.day, today),
+                      _HabitSummary(
+                        histories.single,
+                        habit.day,
+                        today,
+                        lifetime: _cachedLifetime!,
+                        streak: _cachedStreak!,
+                        bestStreak: _cachedBestStreak!,
+                      ),
                       const SizedBox(height: 24),
                       WeeklyCalendar(
                         history: histories.single,
@@ -295,14 +362,23 @@ class _AnalyticsSheetState extends ConsumerState<_AnalyticsSheet> {
 }
 
 class _HabitSummary extends StatelessWidget {
-  const _HabitSummary(this.history, this.day, this.today);
+  const _HabitSummary(
+    this.history,
+    this.day,
+    this.today, {
+    required this.lifetime,
+    required this.streak,
+    required this.bestStreak,
+  });
   final HabitHistory history;
   final DateTime day, today;
+  final HabitAnalytics lifetime;
+  final int streak;
+  final int bestStreak;
   @override
   Widget build(BuildContext context) {
     final dates = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
-    final streak = history.streak(day, today);
     final unit = history.options.weeklyGoal == null ? 'day' : 'week';
     final monday = mondayOf(day);
     final scheduled = List.generate(
@@ -311,7 +387,6 @@ class _HabitSummary extends StatelessWidget {
     ).where(history.options.scheduled);
     final count = scheduled.where(history.completed.contains).length;
     final colors = theme.colorScheme;
-    final lifetime = HabitAnalytics([history], history.firstDay, today, today);
     String length(int n) => '$n $unit${n == 1 ? "" : "s"}';
     Widget metric(
       IconData icon,
@@ -378,7 +453,7 @@ class _HabitSummary extends StatelessWidget {
               metric(
                 Icons.emoji_events_outlined,
                 'Best streak',
-                length(history.bestStreak(today)),
+                length(bestStreak),
               ),
               metric(
                 Icons.flag_outlined,
@@ -479,48 +554,66 @@ class _Heatmap extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dates = MaterialLocalizations.of(context);
-    final peak = stats.activity.entries
-        .where(
-          (e) =>
-              e.key.year == focus.year &&
-              (yearly || e.key.month == focus.month),
-        )
-        .fold<int>(1, (n, e) => math.max(n, e.value));
+    final peak = stats.activity.values.fold<int>(1, math.max);
     Color shade(int n) => n == 0
         ? colors.surfaceContainerHighest
         : Color.lerp(colors.primaryContainer, colors.primary, n / peak)!;
+    Widget yearMonth(int m) {
+      final start = DateTime.utc(focus.year, m);
+      final length = DateTime.utc(focus.year, m + 1, 0).day;
+      final offset = start.weekday - 1;
+      return Column(
+        spacing: 2,
+        children: [
+          FittedBox(
+            child: Text(
+              dates
+                  .formatMonthYear(start)
+                  .replaceFirst('${start.year}', '')
+                  .trim(),
+              style: theme.textTheme.labelMedium,
+            ),
+          ),
+          AspectRatio(
+            aspectRatio: 7 / 6,
+            child: CustomPaint(
+              painter: _YearMonthHeatmapPainter(
+                year: focus.year,
+                month: m,
+                length: length,
+                offset: offset,
+                today: today,
+                stats: stats,
+                peak: peak,
+                futureColor: colors.surfaceContainerLow,
+                emptyColor: colors.surfaceContainerHighest,
+                lowColor: colors.primaryContainer,
+                highColor: colors.primary,
+                todayBorderColor: colors.onSurface,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     Widget month(int m) {
       final start = DateTime.utc(focus.year, m);
       final length = DateTime.utc(focus.year, m + 1, 0).day;
       final offset = start.weekday - 1;
-      final gap = yearly ? 2.0 : 4.0;
+      const gap = 4.0;
       return Column(
         spacing: gap,
         children: [
-          if (yearly)
-            FittedBox(
-              child: Text(
-                dates
-                    .formatMonthYear(start)
-                    .replaceFirst('${start.year}', '')
-                    .trim(),
-                style: theme.textTheme.labelMedium,
-              ),
-            )
-          else
-            Row(
-              children: List.generate(
-                7,
-                (i) => Expanded(
-                  child: Center(child: Text(dates.narrowWeekdays[(i + 1) % 7])),
-                ),
+          Row(
+            children: List.generate(
+              7,
+              (i) => Expanded(
+                child: Center(child: Text(dates.narrowWeekdays[(i + 1) % 7])),
               ),
             ),
-          for (
-            var row = 0;
-            row < (yearly ? 6 : ((length + offset) / 7).ceil());
-            row++
-          )
+          ),
+          for (var row = 0; row < ((length + offset) / 7).ceil(); row++)
             Row(
               spacing: gap,
               children: List.generate(7, (col) {
@@ -540,29 +633,25 @@ class _Heatmap extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: color,
-                      borderRadius: BorderRadius.circular(yearly ? 2 : 10),
+                      borderRadius: BorderRadius.circular(10),
                       border: date == today
                           ? Border.all(color: colors.onSurface, width: 2)
                           : null,
                     ),
-                    child: yearly
-                        ? null
-                        : Text(
-                            '$day',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: future
-                                  ? colors.outline
-                                  : ThemeData.estimateBrightnessForColor(
-                                          color,
-                                        ) ==
-                                        Brightness.dark
-                                  ? Colors.white
-                                  : Colors.black,
-                            ),
-                          ),
+                    child: Text(
+                      '$day',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: future
+                            ? colors.outline
+                            : ThemeData.estimateBrightnessForColor(color) ==
+                                  Brightness.dark
+                            ? Colors.white
+                            : Colors.black,
+                      ),
+                    ),
                   ),
                 );
-                if (yearly || future) return Expanded(child: box);
+                if (future) return Expanded(child: box);
                 return Expanded(
                   child: Tooltip(
                     message: '${dates.formatFullDate(date)} · $count completed',
@@ -596,7 +685,7 @@ class _Heatmap extends StatelessWidget {
                       button: true,
                       child: InkWell(
                         onTap: date.isAfter(today) ? null : () => select(date),
-                        child: month(i + 1),
+                        child: yearMonth(i + 1),
                       ),
                     ),
                   );
@@ -624,4 +713,80 @@ class _Heatmap extends StatelessWidget {
       ],
     );
   }
+}
+
+class _YearMonthHeatmapPainter extends CustomPainter {
+  const _YearMonthHeatmapPainter({
+    required this.year,
+    required this.month,
+    required this.length,
+    required this.offset,
+    required this.today,
+    required this.stats,
+    required this.peak,
+    required this.futureColor,
+    required this.emptyColor,
+    required this.lowColor,
+    required this.highColor,
+    required this.todayBorderColor,
+  });
+
+  final int year, month, length, offset, peak;
+  final DateTime today;
+  final HabitAnalytics stats;
+  final Color futureColor, emptyColor, lowColor, highColor, todayBorderColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const gap = 2.0;
+    const radius = Radius.circular(2);
+    final cell = (size.width - gap * 6) / 7;
+    final fill = Paint();
+    final border = Paint()
+      ..color = todayBorderColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    for (var row = 0; row < 6; row++) {
+      for (var col = 0; col < 7; col++) {
+        final day = row * 7 + col - offset + 1;
+        if (day < 1 || day > length) continue;
+        final date = DateTime.utc(year, month, day);
+        final rect = Rect.fromLTWH(
+          col * (cell + gap),
+          row * (cell + gap),
+          cell,
+          cell,
+        );
+        final rrect = RRect.fromRectAndRadius(rect, radius);
+        if (date.isAfter(today)) {
+          fill.color = futureColor;
+        } else {
+          final count = stats.count(date);
+          fill.color = count == 0
+              ? emptyColor
+              : Color.lerp(lowColor, highColor, count / peak)!;
+        }
+        canvas.drawRRect(rrect, fill);
+        if (date == today) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(rect.deflate(1), radius),
+            border,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_YearMonthHeatmapPainter old) =>
+      old.year != year ||
+      old.month != month ||
+      old.today != today ||
+      old.stats != stats ||
+      old.peak != peak ||
+      old.futureColor != futureColor ||
+      old.emptyColor != emptyColor ||
+      old.lowColor != lowColor ||
+      old.highColor != highColor ||
+      old.todayBorderColor != todayBorderColor;
 }

@@ -50,6 +50,11 @@ class HabitCard extends StatelessWidget {
     final accent = colors.primary;
     final minutes = history.timeMinutes;
     final done = history.completed.contains(day);
+    final currentStreak = streak;
+    final weeklyGoal = history.options.weeklyGoal;
+    final weeklyCount = weeklyGoal == null
+        ? 0
+        : _weekCompletionCount(history.completed, monday);
     final motion = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 220);
@@ -106,9 +111,9 @@ class HabitCard extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        if (history.options.weeklyGoal case final weekly?)
+                        if (weeklyGoal != null)
                           Text(
-                            '${history.completed.where((d) => !d.isBefore(monday) && d.isBefore(monday.add(const Duration(days: 7)))).length} / $weekly this week',
+                            '$weeklyCount / $weeklyGoal this week',
                             style: theme.textTheme.bodySmall,
                           ),
                         if (history.recovery[day] case final reason?)
@@ -138,13 +143,13 @@ class HabitCard extends StatelessWidget {
                   const SizedBox(width: 4),
                   Icon(
                     Icons.local_fire_department_rounded,
-                    color: streak > 0 ? accent : ink,
+                    color: currentStreak > 0 ? accent : ink,
                     size: 23,
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    '$streak',
-                    semanticsLabel: '$streak $streakUnit streak',
+                    '$currentStreak',
+                    semanticsLabel: '$currentStreak $streakUnit streak',
                     style: theme.textTheme.bodySmall!.copyWith(color: ink),
                   ),
                   const SizedBox(width: 8),
@@ -198,6 +203,14 @@ class _HabitCalendar extends StatefulWidget {
   State<_HabitCalendar> createState() => _HabitCalendarState();
 }
 
+int _weekCompletionCount(Set<DateTime> completed, DateTime monday) {
+  var count = 0;
+  for (var i = 0; i < 7; i++) {
+    if (completed.contains(monday.add(Duration(days: i)))) count++;
+  }
+  return count;
+}
+
 class _HabitCalendarState extends State<_HabitCalendar> {
   DateTime _monday(DateTime date) =>
       date.subtract(Duration(days: date.weekday - 1));
@@ -209,6 +222,16 @@ class _HabitCalendarState extends State<_HabitCalendar> {
     initialPage: selectedWeek,
     keepPage: false,
   );
+  ScrollBehavior? _scrollBehavior;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = ScrollConfiguration.of(context);
+    _scrollBehavior = current.copyWith(
+      dragDevices: {...current.dragDevices, PointerDeviceKind.mouse},
+    );
+  }
 
   @override
   void didUpdateWidget(covariant _HabitCalendar oldWidget) {
@@ -231,9 +254,6 @@ class _HabitCalendarState extends State<_HabitCalendar> {
     final colors = Theme.of(context).colorScheme;
     final ink = colors.onSurface;
     final dates = MaterialLocalizations.of(context);
-    final motion = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 220);
     final lastDate = widget.day.isAfter(widget.today)
         ? widget.day
         : widget.today;
@@ -250,13 +270,8 @@ class _HabitCalendarState extends State<_HabitCalendar> {
         },
         controller: _controller,
         itemCount: weekCount,
-        allowImplicitScrolling: true,
-        scrollBehavior: ScrollConfiguration.of(context).copyWith(
-          dragDevices: {
-            ...ScrollConfiguration.of(context).dragDevices,
-            PointerDeviceKind.mouse,
-          },
-        ),
+        allowImplicitScrolling: false,
+        scrollBehavior: _scrollBehavior,
         itemBuilder: (context, page) {
           final week = firstWeek.add(Duration(days: page * 7));
           return Row(
@@ -276,8 +291,7 @@ class _HabitCalendarState extends State<_HabitCalendar> {
                   child: InkWell(
                     onTap: () => widget.onSelect(date),
                     borderRadius: BorderRadius.circular(16),
-                    child: AnimatedContainer(
-                      duration: motion,
+                    child: Container(
                       constraints: const BoxConstraints(minHeight: 48),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(

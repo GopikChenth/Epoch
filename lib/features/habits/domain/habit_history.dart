@@ -48,7 +48,9 @@ class HabitHistory {
     if (options.weeklyGoal case final goal?) {
       var monday = cursor.subtract(Duration(days: cursor.weekday - 1));
       var weeks = 0;
-      while (!monday.add(const Duration(days: 6)).isBefore(firstDay)) {
+      while (true) {
+        final sunday = monday.add(const Duration(days: 6));
+        if (sunday.isBefore(firstDay)) break;
         var done = 0, excused = 0;
         for (var i = 0; i < 7; i++) {
           final date = monday.add(Duration(days: i));
@@ -58,8 +60,7 @@ class HabitHistory {
         }
         if (done >= goal) {
           weeks++;
-        } else if (done + excused < goal &&
-            monday.add(const Duration(days: 6)).isBefore(today)) {
+        } else if (done + excused < goal && sunday.isBefore(today)) {
           yield weeks;
           weeks = 0;
         }
