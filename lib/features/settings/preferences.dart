@@ -1,0 +1,185 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../shared/haptics.dart';
+
+enum Appearance { system, light, dark, amoled }
+
+final preferences = EpochPreferences();
+
+class EpochPreferences extends ChangeNotifier {
+  late final _store = SharedPreferencesAsync();
+  Appearance mode = Appearance.system;
+  int accent = 0xff6750a4;
+  bool dynamicColors = false;
+  bool lock = false;
+  bool advancedGym = false;
+
+  Future<void> setAdvancedGym(bool value) async {
+    await _store.setBool('advancedGym', value);
+    advancedGym = value;
+    notifyListeners();
+  }
+  Future<void> load() async {
+    final data = await _store.getAll();
+    mode = Appearance.values.byName(data['appearance'] as String? ?? 'system');
+    accent = data['accent'] as int? ?? accent;
+    dynamicColors = data['dynamic'] as bool? ?? false;
+    AppHaptics.level = HapticLevel.values.byName(
+      data['feedback'] as String? ?? 'standard',
+    );
+    lock = data['lock'] as bool? ?? false;
+    advancedGym = data['advancedGym'] as bool? ?? false;
+    if (lock) await _secure(true);
+  }
+
+  Future<void> _secure(bool value) async {
+    if (Platform.isAndroid) {
+      await const MethodChannel(
+        'epoch/storage',
+      ).invokeMethod<void>('secureWindow', value);
+    }
+  }
+
+  Future<void> setLock(bool value) async {
+    await _store.setBool('lock', value);
+    lock = value;
+    notifyListeners();
+    await _secure(value);
+  }
+
+  Future<void> customize({
+    Appearance? appearance,
+    int? color,
+    bool? dynamicMode,
+    HapticLevel? feedback,
+  }) async {
+    if (appearance != null) mode = appearance;
+    if (color != null) accent = color;
+    if (dynamicMode != null) dynamicColors = dynamicMode;
+    if (feedback != null) AppHaptics.level = feedback;
+    notifyListeners();
+    AppHaptics.select();
+    await Future.wait([
+      _store.setString('appearance', mode.name),
+      _store.setInt('accent', accent),
+      _store.setBool('dynamic', dynamicColors),
+      _store.setString('feedback', AppHaptics.level.name),
+    ]);
+  }
+}
+
+Future<bool> verifyOwner() async {
+  try {
+    return await LocalAuthentication().authenticate(
+      localizedReason: 'Verify your identity to access Epoch',
+      persistAcrossBackgrounding: true,
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+class LockGate extends StatefulWidget {
+  const LockGate({
+    super.key,
+    required this.child,
+    this.authenticate = verifyOwner,
+  });
+  final Future<bool> Function() authenticate;
+  final Widget child;
+  @override
+  State<LockGate> createState() => _LockGateState();
+}
+
+class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
+  bool locked = preferences.lock;
+  bool busy = false;
+  bool failed = false;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (locked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unlock();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (preferences.lock &&
+        (state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden)) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() => locked = true);
+    }
+  }
+
+  Future<void> unlock() async {
+    if (busy) return;
+    setState(() => busy = true);
+    final success = await widget.authenticate();
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      failed = !success;
+      locked =
+          !success ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.hidden;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final block = locked && preferences.lock;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeFocus(
+          excluding: block,
+          child: Offstage(
+            offstage: block,
+            child: TickerMode(enabled: !block, child: widget.child),
+          ),
+        ),
+        if (block)
+          Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 16,
+                children: [
+                  Icon(
+                    Icons.lock_rounded,
+                    size: 56,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  Text(
+                    'Epoch is locked',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  if (failed) const Text('Verification failed or cancelled.'),
+                  FilledButton.icon(
+                    onPressed: busy ? null : unlock,
+                    icon: const Icon(Icons.fingerprint),
+                    label: const Text('Unlock'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
