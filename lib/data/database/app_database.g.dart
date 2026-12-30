@@ -1826,6 +1826,995 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
   }
 }
 
+class $CodingLinksTable extends CodingLinks
+    with TableInfo<$CodingLinksTable, CodingLink> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CodingLinksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _loginMeta = const VerificationMeta('login');
+  @override
+  late final GeneratedColumn<String> login = GeneratedColumn<String>(
+    'login',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _repoMeta = const VerificationMeta('repo');
+  @override
+  late final GeneratedColumn<String> repo = GeneratedColumn<String>(
+    'repo',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchMeta = const VerificationMeta('branch');
+  @override
+  late final GeneratedColumn<String> branch = GeneratedColumn<String>(
+    'branch',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _habitMeta = const VerificationMeta('habit');
+  @override
+  late final GeneratedColumn<int> habit = GeneratedColumn<int>(
+    'habit',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES habits (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _sinceMeta = const VerificationMeta('since');
+  @override
+  late final GeneratedColumn<DateTime> since = GeneratedColumn<DateTime>(
+    'since',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _appliedMeta = const VerificationMeta(
+    'applied',
+  );
+  @override
+  late final GeneratedColumn<String> applied = GeneratedColumn<String>(
+    'applied',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    login,
+    repo,
+    branch,
+    habit,
+    since,
+    applied,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'coding_links';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CodingLink> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('login')) {
+      context.handle(
+        _loginMeta,
+        login.isAcceptableOrUnknown(data['login']!, _loginMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_loginMeta);
+    }
+    if (data.containsKey('repo')) {
+      context.handle(
+        _repoMeta,
+        repo.isAcceptableOrUnknown(data['repo']!, _repoMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_repoMeta);
+    }
+    if (data.containsKey('branch')) {
+      context.handle(
+        _branchMeta,
+        branch.isAcceptableOrUnknown(data['branch']!, _branchMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchMeta);
+    }
+    if (data.containsKey('habit')) {
+      context.handle(
+        _habitMeta,
+        habit.isAcceptableOrUnknown(data['habit']!, _habitMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_habitMeta);
+    }
+    if (data.containsKey('since')) {
+      context.handle(
+        _sinceMeta,
+        since.isAcceptableOrUnknown(data['since']!, _sinceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sinceMeta);
+    }
+    if (data.containsKey('applied')) {
+      context.handle(
+        _appliedMeta,
+        applied.isAcceptableOrUnknown(data['applied']!, _appliedMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {repo, branch};
+  @override
+  CodingLink map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CodingLink(
+      login: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}login'],
+      )!,
+      repo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}repo'],
+      )!,
+      branch: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch'],
+      )!,
+      habit: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}habit'],
+      )!,
+      since: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}since'],
+      )!,
+      applied: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}applied'],
+      )!,
+    );
+  }
+
+  @override
+  $CodingLinksTable createAlias(String alias) {
+    return $CodingLinksTable(attachedDatabase, alias);
+  }
+}
+
+class CodingLink extends DataClass implements Insertable<CodingLink> {
+  final String login;
+  final String repo;
+  final String branch;
+  final int habit;
+  final DateTime since;
+  final String applied;
+  const CodingLink({
+    required this.login,
+    required this.repo,
+    required this.branch,
+    required this.habit,
+    required this.since,
+    required this.applied,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['login'] = Variable<String>(login);
+    map['repo'] = Variable<String>(repo);
+    map['branch'] = Variable<String>(branch);
+    map['habit'] = Variable<int>(habit);
+    map['since'] = Variable<DateTime>(since);
+    map['applied'] = Variable<String>(applied);
+    return map;
+  }
+
+  CodingLinksCompanion toCompanion(bool nullToAbsent) {
+    return CodingLinksCompanion(
+      login: Value(login),
+      repo: Value(repo),
+      branch: Value(branch),
+      habit: Value(habit),
+      since: Value(since),
+      applied: Value(applied),
+    );
+  }
+
+  factory CodingLink.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CodingLink(
+      login: serializer.fromJson<String>(json['login']),
+      repo: serializer.fromJson<String>(json['repo']),
+      branch: serializer.fromJson<String>(json['branch']),
+      habit: serializer.fromJson<int>(json['habit']),
+      since: serializer.fromJson<DateTime>(json['since']),
+      applied: serializer.fromJson<String>(json['applied']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'login': serializer.toJson<String>(login),
+      'repo': serializer.toJson<String>(repo),
+      'branch': serializer.toJson<String>(branch),
+      'habit': serializer.toJson<int>(habit),
+      'since': serializer.toJson<DateTime>(since),
+      'applied': serializer.toJson<String>(applied),
+    };
+  }
+
+  CodingLink copyWith({
+    String? login,
+    String? repo,
+    String? branch,
+    int? habit,
+    DateTime? since,
+    String? applied,
+  }) => CodingLink(
+    login: login ?? this.login,
+    repo: repo ?? this.repo,
+    branch: branch ?? this.branch,
+    habit: habit ?? this.habit,
+    since: since ?? this.since,
+    applied: applied ?? this.applied,
+  );
+  CodingLink copyWithCompanion(CodingLinksCompanion data) {
+    return CodingLink(
+      login: data.login.present ? data.login.value : this.login,
+      repo: data.repo.present ? data.repo.value : this.repo,
+      branch: data.branch.present ? data.branch.value : this.branch,
+      habit: data.habit.present ? data.habit.value : this.habit,
+      since: data.since.present ? data.since.value : this.since,
+      applied: data.applied.present ? data.applied.value : this.applied,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CodingLink(')
+          ..write('login: $login, ')
+          ..write('repo: $repo, ')
+          ..write('branch: $branch, ')
+          ..write('habit: $habit, ')
+          ..write('since: $since, ')
+          ..write('applied: $applied')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(login, repo, branch, habit, since, applied);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CodingLink &&
+          other.login == this.login &&
+          other.repo == this.repo &&
+          other.branch == this.branch &&
+          other.habit == this.habit &&
+          other.since == this.since &&
+          other.applied == this.applied);
+}
+
+class CodingLinksCompanion extends UpdateCompanion<CodingLink> {
+  final Value<String> login;
+  final Value<String> repo;
+  final Value<String> branch;
+  final Value<int> habit;
+  final Value<DateTime> since;
+  final Value<String> applied;
+  final Value<int> rowid;
+  const CodingLinksCompanion({
+    this.login = const Value.absent(),
+    this.repo = const Value.absent(),
+    this.branch = const Value.absent(),
+    this.habit = const Value.absent(),
+    this.since = const Value.absent(),
+    this.applied = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CodingLinksCompanion.insert({
+    required String login,
+    required String repo,
+    required String branch,
+    required int habit,
+    required DateTime since,
+    this.applied = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : login = Value(login),
+       repo = Value(repo),
+       branch = Value(branch),
+       habit = Value(habit),
+       since = Value(since);
+  static Insertable<CodingLink> custom({
+    Expression<String>? login,
+    Expression<String>? repo,
+    Expression<String>? branch,
+    Expression<int>? habit,
+    Expression<DateTime>? since,
+    Expression<String>? applied,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (login != null) 'login': login,
+      if (repo != null) 'repo': repo,
+      if (branch != null) 'branch': branch,
+      if (habit != null) 'habit': habit,
+      if (since != null) 'since': since,
+      if (applied != null) 'applied': applied,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CodingLinksCompanion copyWith({
+    Value<String>? login,
+    Value<String>? repo,
+    Value<String>? branch,
+    Value<int>? habit,
+    Value<DateTime>? since,
+    Value<String>? applied,
+    Value<int>? rowid,
+  }) {
+    return CodingLinksCompanion(
+      login: login ?? this.login,
+      repo: repo ?? this.repo,
+      branch: branch ?? this.branch,
+      habit: habit ?? this.habit,
+      since: since ?? this.since,
+      applied: applied ?? this.applied,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (login.present) {
+      map['login'] = Variable<String>(login.value);
+    }
+    if (repo.present) {
+      map['repo'] = Variable<String>(repo.value);
+    }
+    if (branch.present) {
+      map['branch'] = Variable<String>(branch.value);
+    }
+    if (habit.present) {
+      map['habit'] = Variable<int>(habit.value);
+    }
+    if (since.present) {
+      map['since'] = Variable<DateTime>(since.value);
+    }
+    if (applied.present) {
+      map['applied'] = Variable<String>(applied.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CodingLinksCompanion(')
+          ..write('login: $login, ')
+          ..write('repo: $repo, ')
+          ..write('branch: $branch, ')
+          ..write('habit: $habit, ')
+          ..write('since: $since, ')
+          ..write('applied: $applied, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $GymSetsTable extends GymSets with TableInfo<$GymSetsTable, GymSet> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $GymSetsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _dayMeta = const VerificationMeta('day');
+  @override
+  late final GeneratedColumn<String> day = GeneratedColumn<String>(
+    'day',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _exerciseMeta = const VerificationMeta(
+    'exercise',
+  );
+  @override
+  late final GeneratedColumn<String> exercise = GeneratedColumn<String>(
+    'exercise',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kgMeta = const VerificationMeta('kg');
+  @override
+  late final GeneratedColumn<double> kg = GeneratedColumn<double>(
+    'kg',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _repsMeta = const VerificationMeta('reps');
+  @override
+  late final GeneratedColumn<int> reps = GeneratedColumn<int>(
+    'reps',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, day, exercise, kg, reps];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'gym_sets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<GymSet> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('day')) {
+      context.handle(
+        _dayMeta,
+        day.isAcceptableOrUnknown(data['day']!, _dayMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dayMeta);
+    }
+    if (data.containsKey('exercise')) {
+      context.handle(
+        _exerciseMeta,
+        exercise.isAcceptableOrUnknown(data['exercise']!, _exerciseMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_exerciseMeta);
+    }
+    if (data.containsKey('kg')) {
+      context.handle(_kgMeta, kg.isAcceptableOrUnknown(data['kg']!, _kgMeta));
+    } else if (isInserting) {
+      context.missing(_kgMeta);
+    }
+    if (data.containsKey('reps')) {
+      context.handle(
+        _repsMeta,
+        reps.isAcceptableOrUnknown(data['reps']!, _repsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_repsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  GymSet map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return GymSet(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      day: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}day'],
+      )!,
+      exercise: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exercise'],
+      )!,
+      kg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}kg'],
+      )!,
+      reps: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reps'],
+      )!,
+    );
+  }
+
+  @override
+  $GymSetsTable createAlias(String alias) {
+    return $GymSetsTable(attachedDatabase, alias);
+  }
+}
+
+class GymSet extends DataClass implements Insertable<GymSet> {
+  final int id;
+  final String day;
+  final String exercise;
+  final double kg;
+  final int reps;
+  const GymSet({
+    required this.id,
+    required this.day,
+    required this.exercise,
+    required this.kg,
+    required this.reps,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['day'] = Variable<String>(day);
+    map['exercise'] = Variable<String>(exercise);
+    map['kg'] = Variable<double>(kg);
+    map['reps'] = Variable<int>(reps);
+    return map;
+  }
+
+  GymSetsCompanion toCompanion(bool nullToAbsent) {
+    return GymSetsCompanion(
+      id: Value(id),
+      day: Value(day),
+      exercise: Value(exercise),
+      kg: Value(kg),
+      reps: Value(reps),
+    );
+  }
+
+  factory GymSet.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return GymSet(
+      id: serializer.fromJson<int>(json['id']),
+      day: serializer.fromJson<String>(json['day']),
+      exercise: serializer.fromJson<String>(json['exercise']),
+      kg: serializer.fromJson<double>(json['kg']),
+      reps: serializer.fromJson<int>(json['reps']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'day': serializer.toJson<String>(day),
+      'exercise': serializer.toJson<String>(exercise),
+      'kg': serializer.toJson<double>(kg),
+      'reps': serializer.toJson<int>(reps),
+    };
+  }
+
+  GymSet copyWith({
+    int? id,
+    String? day,
+    String? exercise,
+    double? kg,
+    int? reps,
+  }) => GymSet(
+    id: id ?? this.id,
+    day: day ?? this.day,
+    exercise: exercise ?? this.exercise,
+    kg: kg ?? this.kg,
+    reps: reps ?? this.reps,
+  );
+  GymSet copyWithCompanion(GymSetsCompanion data) {
+    return GymSet(
+      id: data.id.present ? data.id.value : this.id,
+      day: data.day.present ? data.day.value : this.day,
+      exercise: data.exercise.present ? data.exercise.value : this.exercise,
+      kg: data.kg.present ? data.kg.value : this.kg,
+      reps: data.reps.present ? data.reps.value : this.reps,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GymSet(')
+          ..write('id: $id, ')
+          ..write('day: $day, ')
+          ..write('exercise: $exercise, ')
+          ..write('kg: $kg, ')
+          ..write('reps: $reps')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, day, exercise, kg, reps);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is GymSet &&
+          other.id == this.id &&
+          other.day == this.day &&
+          other.exercise == this.exercise &&
+          other.kg == this.kg &&
+          other.reps == this.reps);
+}
+
+class GymSetsCompanion extends UpdateCompanion<GymSet> {
+  final Value<int> id;
+  final Value<String> day;
+  final Value<String> exercise;
+  final Value<double> kg;
+  final Value<int> reps;
+  const GymSetsCompanion({
+    this.id = const Value.absent(),
+    this.day = const Value.absent(),
+    this.exercise = const Value.absent(),
+    this.kg = const Value.absent(),
+    this.reps = const Value.absent(),
+  });
+  GymSetsCompanion.insert({
+    this.id = const Value.absent(),
+    required String day,
+    required String exercise,
+    required double kg,
+    required int reps,
+  }) : day = Value(day),
+       exercise = Value(exercise),
+       kg = Value(kg),
+       reps = Value(reps);
+  static Insertable<GymSet> custom({
+    Expression<int>? id,
+    Expression<String>? day,
+    Expression<String>? exercise,
+    Expression<double>? kg,
+    Expression<int>? reps,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (day != null) 'day': day,
+      if (exercise != null) 'exercise': exercise,
+      if (kg != null) 'kg': kg,
+      if (reps != null) 'reps': reps,
+    });
+  }
+
+  GymSetsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? day,
+    Value<String>? exercise,
+    Value<double>? kg,
+    Value<int>? reps,
+  }) {
+    return GymSetsCompanion(
+      id: id ?? this.id,
+      day: day ?? this.day,
+      exercise: exercise ?? this.exercise,
+      kg: kg ?? this.kg,
+      reps: reps ?? this.reps,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (day.present) {
+      map['day'] = Variable<String>(day.value);
+    }
+    if (exercise.present) {
+      map['exercise'] = Variable<String>(exercise.value);
+    }
+    if (kg.present) {
+      map['kg'] = Variable<double>(kg.value);
+    }
+    if (reps.present) {
+      map['reps'] = Variable<int>(reps.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GymSetsCompanion(')
+          ..write('id: $id, ')
+          ..write('day: $day, ')
+          ..write('exercise: $exercise, ')
+          ..write('kg: $kg, ')
+          ..write('reps: $reps')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $GymRoutinesTable extends GymRoutines
+    with TableInfo<$GymRoutinesTable, GymRoutine> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $GymRoutinesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _exercisesMeta = const VerificationMeta(
+    'exercises',
+  );
+  @override
+  late final GeneratedColumn<String> exercises = GeneratedColumn<String>(
+    'exercises',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, exercises];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'gym_routines';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<GymRoutine> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('exercises')) {
+      context.handle(
+        _exercisesMeta,
+        exercises.isAcceptableOrUnknown(data['exercises']!, _exercisesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_exercisesMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  GymRoutine map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return GymRoutine(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      exercises: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exercises'],
+      )!,
+    );
+  }
+
+  @override
+  $GymRoutinesTable createAlias(String alias) {
+    return $GymRoutinesTable(attachedDatabase, alias);
+  }
+}
+
+class GymRoutine extends DataClass implements Insertable<GymRoutine> {
+  final int id;
+  final String name;
+  final String exercises;
+  const GymRoutine({
+    required this.id,
+    required this.name,
+    required this.exercises,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['exercises'] = Variable<String>(exercises);
+    return map;
+  }
+
+  GymRoutinesCompanion toCompanion(bool nullToAbsent) {
+    return GymRoutinesCompanion(
+      id: Value(id),
+      name: Value(name),
+      exercises: Value(exercises),
+    );
+  }
+
+  factory GymRoutine.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return GymRoutine(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      exercises: serializer.fromJson<String>(json['exercises']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'exercises': serializer.toJson<String>(exercises),
+    };
+  }
+
+  GymRoutine copyWith({int? id, String? name, String? exercises}) => GymRoutine(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    exercises: exercises ?? this.exercises,
+  );
+  GymRoutine copyWithCompanion(GymRoutinesCompanion data) {
+    return GymRoutine(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      exercises: data.exercises.present ? data.exercises.value : this.exercises,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GymRoutine(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('exercises: $exercises')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, exercises);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is GymRoutine &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.exercises == this.exercises);
+}
+
+class GymRoutinesCompanion extends UpdateCompanion<GymRoutine> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<String> exercises;
+  const GymRoutinesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.exercises = const Value.absent(),
+  });
+  GymRoutinesCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    required String exercises,
+  }) : name = Value(name),
+       exercises = Value(exercises);
+  static Insertable<GymRoutine> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<String>? exercises,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (exercises != null) 'exercises': exercises,
+    });
+  }
+
+  GymRoutinesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<String>? exercises,
+  }) {
+    return GymRoutinesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      exercises: exercises ?? this.exercises,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (exercises.present) {
+      map['exercises'] = Variable<String>(exercises.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GymRoutinesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('exercises: $exercises')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1833,6 +2822,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $HabitLogsTable habitLogs = $HabitLogsTable(this);
   late final $TasksTable tasks = $TasksTable(this);
   late final $ProjectsTable projects = $ProjectsTable(this);
+  late final $CodingLinksTable codingLinks = $CodingLinksTable(this);
+  late final $GymSetsTable gymSets = $GymSetsTable(this);
+  late final $GymRoutinesTable gymRoutines = $GymRoutinesTable(this);
   late final Index habitsFirstDayIdx = Index(
     'habits_first_day_idx',
     'CREATE INDEX habits_first_day_idx ON habits (first_day)',
@@ -1850,6 +2842,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     habitLogs,
     tasks,
     projects,
+    codingLinks,
+    gymSets,
+    gymRoutines,
     habitsFirstDayIdx,
     tasksDayIdx,
   ];
@@ -1861,6 +2856,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('habit_logs', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'habits',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('coding_links', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -1909,6 +2911,24 @@ final class $$HabitsTableReferences
     ).filter((f) => f.habit.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_habitLogsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$CodingLinksTable, List<CodingLink>>
+  _codingLinksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.codingLinks,
+    aliasName: 'habits__id__coding_links__habit',
+  );
+
+  $$CodingLinksTableProcessedTableManager get codingLinksRefs {
+    final manager = $$CodingLinksTableTableManager(
+      $_db,
+      $_db.codingLinks,
+    ).filter((f) => f.habit.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_codingLinksRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -1990,6 +3010,31 @@ class $$HabitsTableFilterComposer
           }) => $$HabitLogsTableFilterComposer(
             $db: $db,
             $table: $db.habitLogs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> codingLinksRefs(
+    Expression<bool> Function($$CodingLinksTableFilterComposer f) f,
+  ) {
+    final $$CodingLinksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.codingLinks,
+      getReferencedColumn: (t) => t.habit,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CodingLinksTableFilterComposer(
+            $db: $db,
+            $table: $db.codingLinks,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -2129,6 +3174,31 @@ class $$HabitsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> codingLinksRefs<T extends Object>(
+    Expression<T> Function($$CodingLinksTableAnnotationComposer a) f,
+  ) {
+    final $$CodingLinksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.codingLinks,
+      getReferencedColumn: (t) => t.habit,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CodingLinksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.codingLinks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$HabitsTableTableManager
@@ -2144,7 +3214,7 @@ class $$HabitsTableTableManager
           $$HabitsTableUpdateCompanionBuilder,
           (Habit, $$HabitsTableReferences),
           Habit,
-          PrefetchHooks Function({bool habitLogsRefs})
+          PrefetchHooks Function({bool habitLogsRefs, bool codingLinksRefs})
         > {
   $$HabitsTableTableManager(_$AppDatabase db, $HabitsTable table)
     : super(
@@ -2213,33 +3283,61 @@ class $$HabitsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({habitLogsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (habitLogsRefs) db.habitLogs],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (habitLogsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      Habit,
-                      $HabitsTable,
-                      HabitLog,
-                      $HabitLogsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$HabitsTableReferences
-                          ._habitLogsRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$HabitsTableReferences(db, table, p0).habitLogsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'habit',
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({habitLogsRefs = false, codingLinksRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (habitLogsRefs) db.habitLogs,
+                    if (codingLinksRefs) db.codingLinks,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (habitLogsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Habit,
+                          $HabitsTable,
+                          HabitLog,
+                          $HabitLogsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$HabitsTableReferences
+                              ._habitLogsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$HabitsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).habitLogsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'habit',
+                          typedResults: items,
+                        ),
+                      if (codingLinksRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Habit,
+                          $HabitsTable,
+                          CodingLink,
+                          $CodingLinksTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$HabitsTableReferences
+                              ._codingLinksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$HabitsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).codingLinksRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'habit',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -2256,7 +3354,7 @@ typedef $$HabitsTableProcessedTableManager =
       $$HabitsTableUpdateCompanionBuilder,
       (Habit, $$HabitsTableReferences),
       Habit,
-      PrefetchHooks Function({bool habitLogsRefs})
+      PrefetchHooks Function({bool habitLogsRefs, bool codingLinksRefs})
     >;
 typedef $$HabitLogsTableCreateCompanionBuilder =
     HabitLogsCompanion Function({
@@ -3035,6 +4133,704 @@ typedef $$ProjectsTableProcessedTableManager =
       Project,
       PrefetchHooks Function()
     >;
+typedef $$CodingLinksTableCreateCompanionBuilder =
+    CodingLinksCompanion Function({
+      required String login,
+      required String repo,
+      required String branch,
+      required int habit,
+      required DateTime since,
+      Value<String> applied,
+      Value<int> rowid,
+    });
+typedef $$CodingLinksTableUpdateCompanionBuilder =
+    CodingLinksCompanion Function({
+      Value<String> login,
+      Value<String> repo,
+      Value<String> branch,
+      Value<int> habit,
+      Value<DateTime> since,
+      Value<String> applied,
+      Value<int> rowid,
+    });
+
+final class $$CodingLinksTableReferences
+    extends BaseReferences<_$AppDatabase, $CodingLinksTable, CodingLink> {
+  $$CodingLinksTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $HabitsTable _habitTable(_$AppDatabase db) =>
+      db.habits.createAlias('coding_links__habit__habits__id');
+
+  $$HabitsTableProcessedTableManager get habit {
+    final $_column = $_itemColumn<int>('habit')!;
+
+    final manager = $$HabitsTableTableManager(
+      $_db,
+      $_db.habits,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_habitTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CodingLinksTableFilterComposer
+    extends Composer<_$AppDatabase, $CodingLinksTable> {
+  $$CodingLinksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get login => $composableBuilder(
+    column: $table.login,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get repo => $composableBuilder(
+    column: $table.repo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branch => $composableBuilder(
+    column: $table.branch,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get since => $composableBuilder(
+    column: $table.since,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get applied => $composableBuilder(
+    column: $table.applied,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$HabitsTableFilterComposer get habit {
+    final $$HabitsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.habit,
+      referencedTable: $db.habits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$HabitsTableFilterComposer(
+            $db: $db,
+            $table: $db.habits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CodingLinksTableOrderingComposer
+    extends Composer<_$AppDatabase, $CodingLinksTable> {
+  $$CodingLinksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get login => $composableBuilder(
+    column: $table.login,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get repo => $composableBuilder(
+    column: $table.repo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get branch => $composableBuilder(
+    column: $table.branch,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get since => $composableBuilder(
+    column: $table.since,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get applied => $composableBuilder(
+    column: $table.applied,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$HabitsTableOrderingComposer get habit {
+    final $$HabitsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.habit,
+      referencedTable: $db.habits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$HabitsTableOrderingComposer(
+            $db: $db,
+            $table: $db.habits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CodingLinksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CodingLinksTable> {
+  $$CodingLinksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get login =>
+      $composableBuilder(column: $table.login, builder: (column) => column);
+
+  GeneratedColumn<String> get repo =>
+      $composableBuilder(column: $table.repo, builder: (column) => column);
+
+  GeneratedColumn<String> get branch =>
+      $composableBuilder(column: $table.branch, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get since =>
+      $composableBuilder(column: $table.since, builder: (column) => column);
+
+  GeneratedColumn<String> get applied =>
+      $composableBuilder(column: $table.applied, builder: (column) => column);
+
+  $$HabitsTableAnnotationComposer get habit {
+    final $$HabitsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.habit,
+      referencedTable: $db.habits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$HabitsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.habits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CodingLinksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CodingLinksTable,
+          CodingLink,
+          $$CodingLinksTableFilterComposer,
+          $$CodingLinksTableOrderingComposer,
+          $$CodingLinksTableAnnotationComposer,
+          $$CodingLinksTableCreateCompanionBuilder,
+          $$CodingLinksTableUpdateCompanionBuilder,
+          (CodingLink, $$CodingLinksTableReferences),
+          CodingLink,
+          PrefetchHooks Function({bool habit})
+        > {
+  $$CodingLinksTableTableManager(_$AppDatabase db, $CodingLinksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CodingLinksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CodingLinksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CodingLinksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> login = const Value.absent(),
+                Value<String> repo = const Value.absent(),
+                Value<String> branch = const Value.absent(),
+                Value<int> habit = const Value.absent(),
+                Value<DateTime> since = const Value.absent(),
+                Value<String> applied = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CodingLinksCompanion(
+                login: login,
+                repo: repo,
+                branch: branch,
+                habit: habit,
+                since: since,
+                applied: applied,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String login,
+                required String repo,
+                required String branch,
+                required int habit,
+                required DateTime since,
+                Value<String> applied = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CodingLinksCompanion.insert(
+                login: login,
+                repo: repo,
+                branch: branch,
+                habit: habit,
+                since: since,
+                applied: applied,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CodingLinksTable, CodingLink>(table),
+                  $$CodingLinksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({habit = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (habit) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.habit,
+                                referencedTable: $$CodingLinksTableReferences
+                                    ._habitTable(db),
+                                referencedColumn: $$CodingLinksTableReferences
+                                    ._habitTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CodingLinksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CodingLinksTable,
+      CodingLink,
+      $$CodingLinksTableFilterComposer,
+      $$CodingLinksTableOrderingComposer,
+      $$CodingLinksTableAnnotationComposer,
+      $$CodingLinksTableCreateCompanionBuilder,
+      $$CodingLinksTableUpdateCompanionBuilder,
+      (CodingLink, $$CodingLinksTableReferences),
+      CodingLink,
+      PrefetchHooks Function({bool habit})
+    >;
+typedef $$GymSetsTableCreateCompanionBuilder =
+    GymSetsCompanion Function({
+      Value<int> id,
+      required String day,
+      required String exercise,
+      required double kg,
+      required int reps,
+    });
+typedef $$GymSetsTableUpdateCompanionBuilder =
+    GymSetsCompanion Function({
+      Value<int> id,
+      Value<String> day,
+      Value<String> exercise,
+      Value<double> kg,
+      Value<int> reps,
+    });
+
+class $$GymSetsTableFilterComposer
+    extends Composer<_$AppDatabase, $GymSetsTable> {
+  $$GymSetsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exercise => $composableBuilder(
+    column: $table.exercise,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get kg => $composableBuilder(
+    column: $table.kg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get reps => $composableBuilder(
+    column: $table.reps,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$GymSetsTableOrderingComposer
+    extends Composer<_$AppDatabase, $GymSetsTable> {
+  $$GymSetsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exercise => $composableBuilder(
+    column: $table.exercise,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get kg => $composableBuilder(
+    column: $table.kg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get reps => $composableBuilder(
+    column: $table.reps,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$GymSetsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $GymSetsTable> {
+  $$GymSetsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => column);
+
+  GeneratedColumn<String> get exercise =>
+      $composableBuilder(column: $table.exercise, builder: (column) => column);
+
+  GeneratedColumn<double> get kg =>
+      $composableBuilder(column: $table.kg, builder: (column) => column);
+
+  GeneratedColumn<int> get reps =>
+      $composableBuilder(column: $table.reps, builder: (column) => column);
+}
+
+class $$GymSetsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $GymSetsTable,
+          GymSet,
+          $$GymSetsTableFilterComposer,
+          $$GymSetsTableOrderingComposer,
+          $$GymSetsTableAnnotationComposer,
+          $$GymSetsTableCreateCompanionBuilder,
+          $$GymSetsTableUpdateCompanionBuilder,
+          (GymSet, BaseReferences<_$AppDatabase, $GymSetsTable, GymSet>),
+          GymSet,
+          PrefetchHooks Function()
+        > {
+  $$GymSetsTableTableManager(_$AppDatabase db, $GymSetsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$GymSetsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$GymSetsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$GymSetsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> day = const Value.absent(),
+                Value<String> exercise = const Value.absent(),
+                Value<double> kg = const Value.absent(),
+                Value<int> reps = const Value.absent(),
+              }) => GymSetsCompanion(
+                id: id,
+                day: day,
+                exercise: exercise,
+                kg: kg,
+                reps: reps,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String day,
+                required String exercise,
+                required double kg,
+                required int reps,
+              }) => GymSetsCompanion.insert(
+                id: id,
+                day: day,
+                exercise: exercise,
+                kg: kg,
+                reps: reps,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$GymSetsTable, GymSet>(table),
+                  BaseReferences<_$AppDatabase, $GymSetsTable, GymSet>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$GymSetsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $GymSetsTable,
+      GymSet,
+      $$GymSetsTableFilterComposer,
+      $$GymSetsTableOrderingComposer,
+      $$GymSetsTableAnnotationComposer,
+      $$GymSetsTableCreateCompanionBuilder,
+      $$GymSetsTableUpdateCompanionBuilder,
+      (GymSet, BaseReferences<_$AppDatabase, $GymSetsTable, GymSet>),
+      GymSet,
+      PrefetchHooks Function()
+    >;
+typedef $$GymRoutinesTableCreateCompanionBuilder =
+    GymRoutinesCompanion Function({
+      Value<int> id,
+      required String name,
+      required String exercises,
+    });
+typedef $$GymRoutinesTableUpdateCompanionBuilder =
+    GymRoutinesCompanion Function({
+      Value<int> id,
+      Value<String> name,
+      Value<String> exercises,
+    });
+
+class $$GymRoutinesTableFilterComposer
+    extends Composer<_$AppDatabase, $GymRoutinesTable> {
+  $$GymRoutinesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exercises => $composableBuilder(
+    column: $table.exercises,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$GymRoutinesTableOrderingComposer
+    extends Composer<_$AppDatabase, $GymRoutinesTable> {
+  $$GymRoutinesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exercises => $composableBuilder(
+    column: $table.exercises,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$GymRoutinesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $GymRoutinesTable> {
+  $$GymRoutinesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get exercises =>
+      $composableBuilder(column: $table.exercises, builder: (column) => column);
+}
+
+class $$GymRoutinesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $GymRoutinesTable,
+          GymRoutine,
+          $$GymRoutinesTableFilterComposer,
+          $$GymRoutinesTableOrderingComposer,
+          $$GymRoutinesTableAnnotationComposer,
+          $$GymRoutinesTableCreateCompanionBuilder,
+          $$GymRoutinesTableUpdateCompanionBuilder,
+          (
+            GymRoutine,
+            BaseReferences<_$AppDatabase, $GymRoutinesTable, GymRoutine>,
+          ),
+          GymRoutine,
+          PrefetchHooks Function()
+        > {
+  $$GymRoutinesTableTableManager(_$AppDatabase db, $GymRoutinesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$GymRoutinesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$GymRoutinesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$GymRoutinesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> exercises = const Value.absent(),
+              }) => GymRoutinesCompanion(
+                id: id,
+                name: name,
+                exercises: exercises,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                required String exercises,
+              }) => GymRoutinesCompanion.insert(
+                id: id,
+                name: name,
+                exercises: exercises,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$GymRoutinesTable, GymRoutine>(table),
+                  BaseReferences<_$AppDatabase, $GymRoutinesTable, GymRoutine>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$GymRoutinesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $GymRoutinesTable,
+      GymRoutine,
+      $$GymRoutinesTableFilterComposer,
+      $$GymRoutinesTableOrderingComposer,
+      $$GymRoutinesTableAnnotationComposer,
+      $$GymRoutinesTableCreateCompanionBuilder,
+      $$GymRoutinesTableUpdateCompanionBuilder,
+      (
+        GymRoutine,
+        BaseReferences<_$AppDatabase, $GymRoutinesTable, GymRoutine>,
+      ),
+      GymRoutine,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3047,4 +4843,10 @@ class $AppDatabaseManager {
       $$TasksTableTableManager(_db, _db.tasks);
   $$ProjectsTableTableManager get projects =>
       $$ProjectsTableTableManager(_db, _db.projects);
+  $$CodingLinksTableTableManager get codingLinks =>
+      $$CodingLinksTableTableManager(_db, _db.codingLinks);
+  $$GymSetsTableTableManager get gymSets =>
+      $$GymSetsTableTableManager(_db, _db.gymSets);
+  $$GymRoutinesTableTableManager get gymRoutines =>
+      $$GymRoutinesTableTableManager(_db, _db.gymRoutines);
 }

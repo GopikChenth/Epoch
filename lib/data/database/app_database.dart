@@ -5,11 +5,35 @@ import '../../features/github/data/projects.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [Habits, HabitLogs, Tasks, Projects])
+class GymRoutines extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  TextColumn get exercises => text()();
+}
+
+class GymSets extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get day => text()();
+  TextColumn get exercise => text()();
+  RealColumn get kg => real()();
+  IntColumn get reps => integer()();
+}
+
+@DriftDatabase(
+  tables: [
+    Habits,
+    HabitLogs,
+    Tasks,
+    Projects,
+    CodingLinks,
+    GymSets,
+    GymRoutines,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -47,6 +71,9 @@ class AppDatabase extends _$AppDatabase {
         await m.createIndex(tasksDayIdx);
         await m.createIndex(habitsFirstDayIdx);
       }
+      if (from < 9) await m.createTable(codingLinks);
+      if (from < 11) await m.createTable(gymSets);
+      if (from < 12) await m.createTable(gymRoutines);
     },
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');

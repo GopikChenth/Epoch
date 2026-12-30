@@ -1,4 +1,21 @@
 import 'package:drift/drift.dart';
+import '../../habits/data/habit_tables.dart';
+
+class CodingLinks extends Table {
+  TextColumn get login => text()();
+  TextColumn get repo => text()();
+  TextColumn get branch => text()();
+  IntColumn get habit =>
+      integer().references(Habits, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get since => dateTime()();
+  TextColumn get applied => text().withDefault(const Constant('[]'))();
+  @override
+  Set<Column> get primaryKey => {repo, branch};
+  @override
+  List<String> get customConstraints => [
+    'FOREIGN KEY(repo, branch) REFERENCES projects(repo, branch) ON DELETE CASCADE',
+  ];
+}
 
 class Projects extends Table {
   BoolColumn get isPrivate => boolean().withDefault(const Constant(false))();
