@@ -71,7 +71,8 @@ class GitHubClient {
   GitHubClient({HttpClient Function()? clientFactory, this.baseUri})
     : _clientFactory = clientFactory ?? _defaultClient;
 
-  static HttpClient _defaultClient() => HttpClient()..userAgent = 'Epoch-Planner';
+  static HttpClient _defaultClient() =>
+      HttpClient()..userAgent = 'Epoch-Planner';
 
   final HttpClient Function() _clientFactory;
   final Uri? baseUri;
@@ -195,6 +196,7 @@ class GitHubClient {
         return null;
       }
       final map = jsonDecode(prev.commitDays!) as Map<String, dynamic>;
+      if (!map.containsKey('recent')) return null;
       final days = (map['days'] as List)
           .cast<String>()
           .map(DateTime.parse)
@@ -229,15 +231,26 @@ class GitHubClient {
       final data = repoResult.data as Map<String, dynamic>;
       final String selectedBranch = branch ?? data['default_branch'];
       final pushed = DateTime.tryParse(data['pushed_at'] ?? '');
-      final activePrevious =
-          previous ?? _projects[(repo, selectedBranch)];
+      final activePrevious = previous ?? _projects[(repo, selectedBranch)];
       final activePrevCommits = prevCommits ?? parsePrevious(activePrevious);
+      final previousData = activePrevCommits == null
+          ? null
+          : jsonDecode(activePrevious!.commitDays!);
+      final recent = <String, Map<String, dynamic>>{
+        for (final row in previousData?['recent'] ?? [])
+          row['sha']: Map<String, dynamic>.from(row),
+      };
+      final contributors = <String, Set<String>>{
+        for (final entry
+            in (previousData?['contributors'] as Map? ?? {}).entries)
+          entry.key: Set<String>.from(entry.value),
+      };
 
       final Set<DateTime> days;
       final bool limited;
       final unchanged =
           activePrevCommits != null &&
-          (repoResult.notModified ||
+          ((repoResult.notModified && activePrevCommits.pushed == pushed) ||
               (pushed != null && activePrevCommits.pushed == pushed));
 
       if (unchanged) {
@@ -269,7 +282,24 @@ class GitHubClient {
           final List commits = result.data as List;
           count += commits.length;
           for (final entry in commits) {
-            days.add(CommitStreak.localDay(entry['commit']['author']['date']));
+            final commit = entry['commit'];
+            final String date = commit['author']['date'];
+            final day = CommitStreak.localDay(date);
+            days.add(day);
+            final String? login = entry['author']?['login'] ?? author;
+            if (login != null) {
+              (contributors[login.toLowerCase()] ??= <String>{}).add(
+                day.toIso8601String(),
+              );
+            }
+            if (entry['sha'] case final String sha) {
+              recent[sha] = {
+                'sha': sha,
+                'date': date,
+                'author': login ?? commit['author']['name'] ?? 'Unknown',
+                'message': commit['message'] ?? '',
+              };
+            }
           }
           if (commits.length < 100) break;
           if (page == 5) hitLimit = true;
@@ -280,11 +310,20 @@ class GitHubClient {
             (since != null && activePrevCommits!.limited);
       }
 
+      final ordered = recent.values.toList()
+        ..sort(
+          (a, b) =>
+              DateTime.parse(b['date']).compareTo(DateTime.parse(a['date'])),
+        );
       final project = Project(
         author: author,
         commitDays: jsonEncode({
           'days': days.map((d) => d.toIso8601String()).toList(),
           'limited': limited,
+          'recent': ordered.take(5).toList(),
+          'contributors': contributors.map(
+            (key, value) => MapEntry(key, value.toList()),
+          ),
         }),
         repo: repo,
         branch: selectedBranch,
