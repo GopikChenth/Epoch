@@ -1,4 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
+import 'github_activity.dart';
+import 'github_account.dart';
+import '../data/github_sync.dart';
 import '../domain/commit_streak.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +27,21 @@ Future<Project?> _load(
 }) async {
   final tokens = ref.read(sessionTokensProvider);
   String? token = private ? tokens[repo] : null;
+  var accountAccess = false;
+  final login = ref.read(loginProvider).value;
+  if (Platform.isAndroid || login != null) {
+    if (private && Platform.isAndroid) {
+      token ??= await vault.read(key: 'private.$repo');
+    }
+    if (token == null &&
+        (!private ||
+            login != null && (await trackingFor(login))?.private == true)) {
+      token = await accountToken();
+      accountAccess = token != null;
+    }
+    if (!context.mounted) return null;
+  }
+  var remember = false;
   if (private && token == null) {
     var value = '';
     token = await showDialog<String>(
@@ -35,7 +54,7 @@ Future<Project?> _load(
           spacing: Spacing.section,
           children: [
             Text(
-              'Use a fine-grained GitHub token with read-only Contents access to $repo. Epoch keeps it in memory for this session. Project details and streaks are saved locally.',
+              'Use a fine-grained GitHub token with read-only Contents access to $repo. Project details and commit messages are saved locally.',
             ),
             TextField(
               obscureText: true,
@@ -45,6 +64,15 @@ Future<Project?> _load(
               decoration: const InputDecoration(labelText: 'GitHub token'),
               onChanged: (s) => value = s.trim(),
             ),
+            if (Platform.isAndroid)
+              StatefulBuilder(
+                builder: (_, refresh) => CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Save securely for background sync'),
+                  value: remember,
+                  onChanged: (v) => refresh(() => remember = v == true),
+                ),
+              ),
           ],
         ),
         actions: [
@@ -74,10 +102,15 @@ Future<Project?> _load(
       branch,
       token,
     );
-    if (token != null && result.isPrivate) tokens[repo] = token;
+    if (!accountAccess && token != null && result.isPrivate) {
+      tokens[repo] = token;
+      if (remember) await vault.write(key: 'private.$repo', value: token);
+    }
     return result;
-  } on FormatException {
+  } on FormatException catch (e) {
+    if (!e.message.contains('rejected the token')) rethrow;
     tokens.remove(repo);
+    if (Platform.isAndroid && private) await vault.delete(key: 'private.$repo');
     rethrow;
   }
 }
@@ -122,7 +155,7 @@ class _ProjectEditorState extends ConsumerState<ProjectEditor> {
         return;
       }
       if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
-      await db.into(db.projects).insertOnConflictUpdate(project);
+      await storeProject(db, project);
       AppHaptics.confirm();
       if (mounted) widget.onClose();
     } catch (e) {
@@ -221,11 +254,25 @@ class _GitHubScreenState extends ConsumerState<GitHubScreen>
     super.build(context);
     final projects = ref.watch(projectsProvider);
     final padding = Spacing.page(MediaQuery.sizeOf(context).width >= 800);
-    final title = Text(
-      'GitHub',
-      style: Theme.of(
-        context,
-      ).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.bold),
+    final title = Row(
+      children: [
+        Expanded(
+          child: Text(
+            'GitHub',
+            style: Theme.of(
+              context,
+            ).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        ),
+        IconButton.filledTonal(
+          tooltip: 'GitHub settings',
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => const GitHubAccount(),
+          ),
+          icon: const Icon(Icons.manage_accounts_outlined),
+        ),
+      ],
     );
     return SafeArea(
       child: Center(
@@ -254,10 +301,10 @@ class _GitHubScreenState extends ConsumerState<GitHubScreen>
                   padding: padding,
                   children: [
                     title,
+                    if (ref.watch(loginProvider).value != null)
+                      ActivityOverview(items, widget.today),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Tap + to track a GitHub repository or branch.',
-                    ),
+                    const Text('Tap + to track a GitHub repository or branch.'),
                   ],
                 );
               }
@@ -276,6 +323,7 @@ class _GitHubScreenState extends ConsumerState<GitHubScreen>
                           Text(
                             '${items.length} tracked ${items.length == 1 ? "branch" : "branches"}',
                           ),
+                          ActivityOverview(items, widget.today),
                         ],
                       ),
                     );
@@ -375,7 +423,27 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
       if (remove) {
         ref.read(sessionTokensProvider).remove(p.repo);
         ref.read(githubClientProvider).evict(p.repo);
+        final login = ref.read(loginProvider).value;
+        if (login != null) {
+          final settings = await trackingFor(login);
+          if (settings != null &&
+              (settings.branches[p.repo] ?? settings.defaults[p.repo]) ==
+                  p.branch) {
+            settings.select(p.repo, false);
+            await vault.write(
+              key: trackingKey(login),
+              value: settings.encode(),
+            );
+          }
+        }
         await db.delete(db.projects).delete(p);
+        if (Platform.isAndroid &&
+            p.isPrivate &&
+            (await (db.select(
+              db.projects,
+            )..where((t) => t.repo.equals(p.repo))).get()).isEmpty) {
+          await vault.delete(key: 'private.${p.repo}');
+        }
         AppHaptics.remove();
       } else {
         final updated = await _load(
@@ -388,7 +456,7 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
           previous: p,
         );
         if (updated == null) return;
-        await db.update(db.projects).replace(updated);
+        await storeProject(db, updated, previous: p);
         if (mounted) AppHaptics.confirm();
       }
     } catch (e) {
@@ -407,110 +475,225 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
     final summary = _summary;
     final streak = summary?.streak;
     final colors = theme.colorScheme;
+    final active = streak?.days.contains(widget.today) ?? false;
+    final split = p.repo.indexOf('/') + 1;
     return Card.filled(
+      color: colors.surfaceContainerLow,
       clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.only(bottom: Spacing.compact),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ExpansionTile(
         key: PageStorageKey((p.repo, p.branch)),
         onExpansionChanged: (_) => AppHaptics.select(),
         shape: const Border(),
         collapsedShape: const Border(),
-        tilePadding: const EdgeInsets.symmetric(horizontal: 16),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        minTileHeight: 64,
         title: Row(
+          spacing: 10,
           children: [
-            if (p.isPrivate) ...[
-              Icon(
-                Icons.lock_outline_rounded,
-                size: 16,
-                semanticLabel: 'Private',
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: active
+                    ? colors.primaryContainer
+                    : colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
               ),
-              const SizedBox(width: 4),
-            ],
-            Expanded(
-              child: Text(
-                p.repo,
-                style: theme.textTheme.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Icon(
+                p.isPrivate ? Icons.lock_outline_rounded : Icons.code_rounded,
+                size: 20,
+                color: active
+                    ? colors.onPrimaryContainer
+                    : colors.onSurfaceVariant,
+                semanticLabel: p.isPrivate ? 'Private' : 'Public',
               ),
             ),
-            if (streak != null) ...[
-              const SizedBox(width: 8),
-              Icon(
-                Icons.local_fire_department_rounded,
-                size: 20,
-                color: colors.primary,
-              ),
-              Text(
-                '${streak.current}',
-                semanticsLabel: '${streak.current} day streak',
-                style: theme.textTheme.labelLarge,
-              ),
-            ],
-          ],
-        ),
-        subtitle: Text(
-          p.branch,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall,
-        ),
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Spacing.related,
-            children: [
-              const Divider(height: 1),
-              Row(
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
                 children: [
-                  Expanded(
-                    child: Text(
-                      '${p.isPrivate ? "Private" : "Public"} · ${p.status}',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.primary,
-                      ),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: p.repo.substring(0, split),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        TextSpan(
+                          text: p.repo.substring(split),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  IconButton.filledTonal(
-                    tooltip: 'Refresh ${p.repo} · ${p.branch}',
-                    onPressed: busy ? null : () => change(false),
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                  PopupMenuButton(
-                    enabled: !busy,
-                    onSelected: (_) => change(true),
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(
-                        value: 'remove',
-                        child: Text('Stop tracking'),
+                  Row(
+                    spacing: 4,
+                    children: [
+                      Icon(
+                        Icons.account_tree_outlined,
+                        size: 14,
+                        color: colors.onSurfaceVariant,
                       ),
+                      Expanded(
+                        child: Text(
+                          p.branch,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      if (streak != null)
+                        Semantics(
+                          label:
+                              'Past seven days, ${streak.current} day streak',
+                          child: Row(
+                            spacing: 2,
+                            children: [
+                              for (var i = 6; i >= 0; i--)
+                                Container(
+                                  width: 6,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(3),
+                                    color:
+                                        streak.days.contains(
+                                          widget.today.subtract(
+                                            Duration(days: i),
+                                          ),
+                                        )
+                                        ? colors.primary
+                                        : colors.onSurface.withValues(
+                                            alpha: .16,
+                                          ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ],
               ),
-              Text(
-                '${p.repo} · ${p.branch}',
-                style: theme.textTheme.bodyMedium,
+            ),
+            if (streak != null && streak.current > 0)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.local_fire_department_rounded,
+                    size: 18,
+                    color: colors.primary,
+                  ),
+                  Text('${streak.current}', style: theme.textTheme.labelLarge),
+                ],
               ),
-              if (summary == null)
-                const Text('Refresh to load commit streaks')
-              else
-                _StreakPanel(p, summary),
-              const Divider(height: 16),
-              Text('${p.openItems} open issues and pull requests'),
-              Text(
-                'Last repo push · ${p.pushed == null ? "None" : dates.formatMediumDate(p.pushed!.toLocal())}',
+          ],
+        ),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${p.isPrivate ? "Private" : "Public"} · ${p.status}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.primary,
+                  ),
+                ),
               ),
-              if (busy) const LinearProgressIndicator(),
-              if (error != null)
-                Text(error!, style: TextStyle(color: theme.colorScheme.error)),
-              Text(
-                'Checked ${dates.formatMediumDate(refreshed)} · ${TimeOfDay.fromDateTime(refreshed).format(context)}',
-                style: theme.textTheme.bodySmall,
+              IconButton.filledTonal(
+                tooltip: 'Refresh ${p.repo} · ${p.branch}',
+                onPressed: busy ? null : () => change(false),
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+              PopupMenuButton<String>(
+                enabled: !busy,
+                onSelected: (_) => change(true),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'remove',
+                    child: Text('Stop tracking'),
+                  ),
+                ],
               ),
             ],
+          ),
+          if (busy) const LinearProgressIndicator(),
+          if (error != null)
+            Text(error!, style: TextStyle(color: colors.error)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${p.repo} · ${p.branch}',
+                style: theme.textTheme.labelMedium,
+              ),
+            ),
+          ),
+          if (summary == null)
+            const Text('Refresh to load commit streaks')
+          else
+            _StreakPanel(p, summary),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    Icon(
+                      Icons.adjust_rounded,
+                      size: 18,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    Expanded(
+                      child: Text(
+                        '${p.openItems} open issues and pull requests',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  spacing: 8,
+                  children: [
+                    Icon(
+                      Icons.cloud_upload_outlined,
+                      size: 18,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    Expanded(
+                      child: Text(
+                        'Last push · ${p.pushed == null ? "None" : dates.formatMediumDate(p.pushed!.toLocal())}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+                BranchDetails(p, widget.today),
+                Text(
+                  'Checked ${dates.formatMediumDate(refreshed)} · ${TimeOfDay.fromDateTime(refreshed).format(context)}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -533,66 +716,111 @@ class _StreakPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dates = MaterialLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: Spacing.related,
-      children: [
-        Wrap(
-          spacing: Spacing.related,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Icon(Icons.local_fire_department_rounded, color: colors.primary),
-            Text(
-              '${streak.current} day streak',
-              style: theme.textTheme.titleMedium,
-            ),
-            Text('Best · ${streak.best} days'),
-          ],
-        ),
-        Row(
-          spacing: Spacing.compact,
-          children: List.generate(7, (i) {
-            final date = today.subtract(Duration(days: 6 - i));
-            final active = days.contains(date);
-            final label =
-                '${dates.formatFullDate(date)} · ${active ? "Committed" : "No recorded commits"}';
-            return Expanded(
-              child: Tooltip(
-                message: label,
-                child: Container(
-                  alignment: Alignment.center,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: active
-                        ? colors.primary
-                        : colors.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    '${date.day}',
-                    style: TextStyle(
-                      color: active
-                          ? colors.onPrimary
-                          : colors.onSurfaceVariant,
-                      fontWeight: date == today ? FontWeight.bold : null,
-                    ),
-                  ),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '${streak.current} day streak',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-            );
-          }),
-        ),
-        Text(
-          '${project.author == null ? "All contributors" : "@${project.author}"} · ${limited ? "Latest 500 commits" : "Commit days"}',
-          style: theme.textTheme.labelMedium,
-        ),
-        Text(
-          '$activeDays active ${activeDays == 1 ? "day" : "days"} in the last 30 days',
-        ),
-        Text(
-          'Last commit · ${lastCommit == null ? "None" : dates.formatMediumDate(lastCommit)}',
-        ),
-      ],
+              Text(
+                'Best · ${streak.best} days',
+                style: theme.textTheme.labelMedium,
+              ),
+            ],
+          ),
+          Row(
+            spacing: 4,
+            children: List.generate(7, (i) {
+              final date = today.subtract(Duration(days: 6 - i));
+              final active = days.contains(date);
+              return Expanded(
+                child: Tooltip(
+                  message:
+                      '${dates.formatFullDate(date)} · ${active ? "Committed" : "No recorded commits"}',
+                  child: Column(
+                    spacing: 4,
+                    children: [
+                      Text(
+                        dates.narrowWeekdays[date.weekday % 7],
+                        style: theme.textTheme.labelSmall,
+                      ),
+                      Container(
+                        height: 32,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: active
+                              ? colors.primary
+                              : colors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(10),
+                          border: date == today
+                              ? Border.all(color: colors.primary)
+                              : null,
+                        ),
+                        child: FittedBox(
+                          child: Text(
+                            '${date.day}',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: active
+                                  ? colors.onPrimary
+                                  : colors.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              Text(
+                '$activeDays active ${activeDays == 1 ? "day" : "days"} in the last 30 days',
+                style: theme.textTheme.labelMedium,
+              ),
+              LinearProgressIndicator(
+                value: activeDays / 30,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(4),
+                backgroundColor: colors.onSurface.withValues(alpha: .12),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Text(
+                '${project.author == null ? "All contributors" : "@${project.author}"} · ${limited ? "Latest 500 commits" : "Commit days"}',
+                style: theme.textTheme.labelSmall,
+              ),
+              Text(
+                'Last commit · ${lastCommit == null ? "None" : dates.formatMediumDate(lastCommit)}',
+                style: theme.textTheme.labelSmall,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
