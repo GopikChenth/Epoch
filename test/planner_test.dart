@@ -164,11 +164,15 @@ void main() {
     }
     expect(find.textContaining('open issues and pull requests'), findsNothing);
     Future<void> toggleProject(String name) async {
+      await tester.ensureVisible(find.text(name, skipOffstage: false));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(name));
       await tester.pumpAndSettle();
     }
 
     await toggleProject('team/second');
+    expect(find.text('Recent commits'), findsNothing);
+    expect(find.text('Active branches'), findsOneWidget);
     expect(find.text('2 open issues and pull requests'), findsOneWidget);
     expect(find.text('0 active days in the last 30 days'), findsOneWidget);
     await toggleProject('team/second');
@@ -415,6 +419,63 @@ void main() {
       expect(await db.select(db.habitLogs).get(), isEmpty);
     },
   );
+
+  testWidgets('Windows sidebar keeps selection when collapsed and resized', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 720);
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [plannerProvider.overrideWithValue(LocalPlanner(db))],
+        child: MaterialApp(
+          theme: epochTheme(
+            Brightness.dark,
+          ).copyWith(platform: TargetPlatform.windows),
+          home: const TodayScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsNothing);
+    await tester.tap(find.widgetWithText(ListTile, 'Tasks'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Add a task'), findsOneWidget);
+    final sidebar = find.byKey(const ValueKey('desktop-sidebar'));
+    final fullSize = tester.getSize(sidebar);
+    final pageWidth = tester.getSize(find.byType(PageView).first).width;
+    await tester.tap(find.byTooltip('Collapse sidebar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final midway = tester.getSize(sidebar);
+    expect(midway.width, lessThan(fullSize.width));
+    expect(midway.height, lessThan(fullSize.height));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sidebar).width, lessThan(midway.width));
+    expect(tester.getSize(sidebar).height, lessThan(midway.height));
+    expect(
+      tester.getSize(find.byType(PageView).first).width,
+      greaterThan(pageWidth),
+    );
+    expect(find.byTooltip('Tasks'), findsOneWidget);
+    await tester.tap(find.byTooltip('Expand sidebar'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ListTile>(find.widgetWithText(ListTile, 'Tasks')).selected,
+      isTrue,
+    );
+    tester.view.physicalSize = const Size(640, 720);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Add a task'), findsOneWidget);
+    await tester.tap(find.byTooltip('Habits'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Add a habit'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 
   for (final width in [320.0, 1150.0]) {
     testWidgets('add and check a habit at width $width', (tester) async {
