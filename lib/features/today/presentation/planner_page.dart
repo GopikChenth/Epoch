@@ -24,12 +24,14 @@ class PlannerPage extends ConsumerStatefulWidget {
     required this.today,
     required this.select,
     required this.buildSliver,
+    this.headerCard,
   });
 
   final Kind kind;
   final DateTime day, today;
   final ValueChanged<DateTime> select;
   final PlannerListBuilder buildSliver;
+  final Widget? headerCard;
 
   @override
   ConsumerState<PlannerPage> createState() => _PlannerPageState();
@@ -274,6 +276,10 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                               ),
                           ],
                         ),
+                        if (widget.headerCard != null) ...[
+                          const SizedBox(height: 24),
+                          widget.headerCard!,
+                        ],
                         if (plan.isLoading && !plan.hasValue) ...[
                           const SizedBox(height: 24),
                           const LinearProgressIndicator(),
@@ -287,7 +293,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                             ),
                             child: const Text('Could not load plan. Retry'),
                           ),
-                        ] else if (items.isEmpty) ...[
+                        ] else if (items.isEmpty &&
+                            widget.headerCard == null) ...[
                           const SizedBox(height: 24),
                           Padding(
                             padding: EdgeInsets.only(top: wide ? 64 : 32),
