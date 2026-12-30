@@ -4,12 +4,12 @@ import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private var pending: MethodChannel.Result? = null
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
@@ -45,6 +45,10 @@ class MainActivity : FlutterActivity() {
                             }
                         } else result.success(HabitReminder.enabled(this))
                     }
+                    "clearAll" -> {
+                        HabitReminder.clearAll(this)
+                        result.success(null)
+                    }
                     "update" -> {
                         HabitReminder.update(this, call.arguments as Map<*, *>)
                         result.success(null)
@@ -54,7 +58,11 @@ class MainActivity : FlutterActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "epoch/storage")
             .setMethodCallHandler { call, result ->
-                if (call.method == "directory") result.success(filesDir.absolutePath)
+                if (call.method == "secureWindow") {
+                    val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+                    if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+                    result.success(null)
+                } else if (call.method == "directory") result.success(filesDir.absolutePath)
                 else result.notImplemented()
             }
     }

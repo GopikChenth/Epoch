@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../data/database/app_database.dart';
 
 class Reminders {
+  static Future<void> clearAll()=>_channel.invokeMethod<void>('clearAll');
   static void listen(void Function()? changed) {
     if (supported) {
       _channel.setMethodCallHandler(

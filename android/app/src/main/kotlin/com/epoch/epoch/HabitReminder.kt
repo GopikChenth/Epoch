@@ -29,6 +29,11 @@ class HabitReminder : BroadcastReceiver() {
             return Build.VERSION.SDK_INT < 24 || manager.areNotificationsEnabled()
         }
 
+        fun clearAll(context: Context) {
+            prefs(context).all.keys.forEach { key -> update(context, mapOf("id" to key.toInt())) }
+            context.getSystemService(NotificationManager::class.java).cancelAll()
+        }
+
         fun update(context: Context, args: Map<*, *>) {
             val id = (args["id"] as Number).toInt()
             val data = if (args["title"] == null) null else JSONObject(args).toString()
