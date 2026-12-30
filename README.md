@@ -10,6 +10,23 @@ The UI uses Material 3 with expressive_ui_kit, a violet seed color and system li
 
 Run `flutter pub get`, then `flutter run -d windows` or choose an Android device with `flutter devices` and `flutter run -d <device-id>`. Windows compilation requires Visual Studio's Desktop development with C++ workload.
 
+## GitHub activity
+
+Open GitHub and tap the account icon for sign-in and Android sync settings. Public repositories also work without signing in.
+
+1. For manual sign-in, select **Token** and create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for your resource owner. Select all or specific repositories and grant read-only Contents access. Paste the token only into Epoch. Reconnect when it expires.
+2. Alternatively, [register a GitHub App](https://github.com/settings/apps/new) with device flow enabled, read-only Contents access and webhooks disabled. Install it on your account or organization and choose its repositories. Enter the public client ID in **GitHub App** or build with `--dart-define=GITHUB_CLIENT_ID=YOUR_CLIENT_ID`. Approve the device code in your browser. Epoch renews expiring device tokens when a refresh token is available. Never enter a client secret.
+3. Enable **Include private repositories** if desired. Connecting imports accessible repositories from GitHub's authenticated repository list. New projects follow the default branch and filter by your login. Existing branch filters and habit links are preserved. Login credentials and tracking preferences use device secure storage and are excluded from JSON backups.
+4. Open **Manage repositories** to exclude projects, switch to a selection or pick a branch. **Save and sync** applies your choices. Previously saved cards stay on the device. Remove unwanted cards separately. Use **+** to add other branches manually.
+5. Use **Sync repositories** for immediate discovery or enable **Hourly sync** on Android to discover new repositories and refresh tracked branches when connected. Android may defer work. For automatic discovery of new private repositories, GitHub must grant the app or token access to them.
+6. Expand a branch and choose **Link coding habit**. Each branch can link to one yes/no habit. An explicit branch author takes precedence over the signed-in login. Only scheduled dates from linking onward qualify. Editing the branch author resets the link.
+
+The signed-in **Profile** heatmap reads GitHub’s contribution calendar directly, including its daily totals and intensity levels. Visibility depends on GitHub permissions. Repository exclusions only affect project tracking and the **All branches** view.
+
+Select **All branches** to scan your authored commits across current branches of enabled repositories for the last 365 days. The scan uses UTC dates and counts shared commit hashes once. It can take time on large accounts. Tap the refresh icon to update the selected calendar. Both views use Sunday-first weeks and calculate streaks over the displayed history. Disconnecting clears cached calendars and credentials.
+
+When signed out the overview counts active tracked branches. Individual project cards and habit links still use the selected branch and local dates. Their initial sync reads up to 500 commits per branch. Stop tracking a branch to remove its cached data.
+
 ## Find the code
 
 - [Bootstrap](lib/main.dart) installs Riverpod. [EpochApp](lib/app/epoch_app.dart) sets the theme and opens Today through GoRouter.
