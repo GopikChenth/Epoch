@@ -10,6 +10,15 @@ The UI uses Material 3 with expressive_ui_kit, a violet seed color and system li
 
 Run `flutter pub get`, then `flutter run -d windows` or choose an Android device with `flutter devices` and `flutter run -d <device-id>`. Windows compilation requires Visual Studio's Desktop development with C++ workload.
 
+## Everyday controls
+
+- Tap the magnifier or press **Ctrl+K** to search local tasks, habits, workouts, and projects, including archived branches.
+- Hold **+** or press **Ctrl+N** to open quick add. Android also offers shortcuts when you hold the launcher icon. Quick add uses today’s date.
+- Use **Undo** within eight seconds of deleting an entry. Stopping project tracking removes repository-specific credentials. Undo can restore the card and habit link, but you may need to reconnect private access.
+- Expand a project and choose **Archive project** from its menu. Open the archive from the GitHub header to restore it. Archiving pauses updates for that tracked branch and leaves your GitHub account unchanged.
+- On Android, choose **Reminder sound** in Settings to open the system notification channel shared by tasks and habits.
+- Enable **Daily local backups** in Settings to keep the seven latest daily snapshots. Android schedules background work and Windows checks while running. These unencrypted files include private project data. They stay in app storage, so export a separate JSON copy before uninstalling. Disabling the schedule leaves existing backups available under **Restore daily backup**.
+
 ## GitHub activity
 
 Open GitHub and tap the account icon for sign-in and Android sync settings. Public repositories also work without signing in.
