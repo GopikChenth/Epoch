@@ -152,53 +152,6 @@ class HabitListSkeleton extends StatelessWidget {
   }
 }
 
-class TaskListSkeleton extends StatelessWidget {
-  const TaskListSkeleton({super.key, this.count = 5});
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    const large = Radius.circular(MECorners.large);
-    const small = Radius.circular(MECorners.extraSmall);
-    return SkeletonPulse(
-      child: Column(
-        spacing: 2,
-        children: List.generate(count, (i) {
-          final radius = count == 1
-              ? const BorderRadius.all(large)
-              : i == 0
-              ? const BorderRadius.vertical(top: large, bottom: small)
-              : i == count - 1
-              ? const BorderRadius.vertical(top: small, bottom: large)
-              : const BorderRadius.all(small);
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerLow,
-              borderRadius: radius,
-            ),
-            child: Row(
-              children: [
-                const _Bone(width: 20, height: 20, radius: 4),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: _Bone(width: i.isEven ? 180 : 128, height: 15),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                const _Bone(height: 20, circle: true),
-              ],
-            ),
-          );
-        }),
-      ),
-    );
-  }
-}
-
 class GitHubActivitySkeleton extends StatelessWidget {
   const GitHubActivitySkeleton({super.key});
 

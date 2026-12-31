@@ -365,10 +365,10 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                               widget.headerCard!,
                             ],
                             if (plan.isLoading && !plan.hasValue) ...[
-                              const SizedBox(height: 24),
-                              habit
-                                  ? const HabitListSkeleton()
-                                  : const TaskListSkeleton(),
+                              if (habit) ...[
+                                const SizedBox(height: 24),
+                                const HabitListSkeleton(),
+                              ],
                             ] else if (plan.hasError && !plan.hasValue) ...[
                               const SizedBox(height: 24),
                               TextButton(
