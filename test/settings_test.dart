@@ -116,7 +116,7 @@ void main() {
       ),
     );
     expect(find.text('Material You'), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.scrollUntilVisible(find.text('Restore backup'), 300);
     await tester.pumpAndSettle();
     expect(find.text('Restore backup'), findsOneWidget);
   });

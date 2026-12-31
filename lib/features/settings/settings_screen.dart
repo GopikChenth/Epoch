@@ -8,6 +8,10 @@ import '../github/data/github.dart';
 import '../today/presentation/today_view_model.dart';
 import 'backup.dart';
 import 'preferences.dart';
+import 'scheduled_backups.dart';
+import '../github/data/github_sync.dart';
+import '../../platform/reminders.dart';
+import '../today/presentation/global_search.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -16,6 +20,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  late bool scheduled = preferences.dailyBackups;
   bool working = false;
   void message(String text) {
     if (!mounted) return;
@@ -72,6 +77,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       bytes.add(chunk);
     }
     final data = await EpochBackup.decodeAsync(bytes.takeBytes());
+    await restoreBackup(data, file.name);
+  }
+
+  Future<void> restoreBackup(EpochBackup data, String name) async {
+    final db = ref.read(databaseProvider);
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -79,7 +89,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         title: const Text('Replace local data?'),
         scrollable: true,
         content: Text(
-          'Restore ${data.habits.length} habits, ${data.logs.length} logs, ${data.tasks.length} tasks and ${data.projects.length} branches from ${file.name}? This replaces your planner and appearance settings. '
+          'Restore ${data.habits.length} habits, ${data.logs.length} logs, ${data.tasks.length} tasks and ${data.projects.length} branches from $name? This replaces your planner and appearance settings. '
           '${data.sets == null ? "Gym history stays unchanged." : "Gym history will be replaced with ${data.sets!.length} sets."} '
           '${data.routines == null ? "Saved routines stay unchanged." : "This restores ${data.routines!.length} gym routines in place of your current routines."} '
           'Your app lock and GitHub credentials stay on this device.',
@@ -105,6 +115,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (_) {
       message('Planner restored. Check your settings and reminder schedules.');
     }
+  }
+
+  Future<void> restoreScheduled() async {
+    final files = await savedBackups(await backupFolder());
+    if (!mounted) return;
+    if (files.isEmpty) {
+      message('No scheduled backups yet.');
+      return;
+    }
+    final file = await showDialog<File>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Daily backups'),
+        children: [
+          for (final f in files)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, f),
+              child: Text(f.uri.pathSegments.last),
+            ),
+        ],
+      ),
+    );
+    if (file == null || !mounted) return;
+    await restoreBackup(
+      await EpochBackup.decodeAsync(await file.readAsBytes()),
+      file.uri.pathSegments.last,
+    );
   }
 
   Future<void> customColor() async {
@@ -308,6 +345,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ]),
                 const SizedBox(height: 20),
                 group('Habit tracking', [
+                  ListTile(
+                    leading: const Icon(Icons.search),
+                    title: const Text('Search Epoch'),
+                    subtitle: const Text(
+                      'Habits, tasks, projects and workouts',
+                    ),
+                    onTap: () => openSearch(context, ref),
+                  ),
+                  if (Platform.isAndroid)
+                    ListTile(
+                      leading: const Icon(Icons.music_note_outlined),
+                      title: const Text('Reminder sound'),
+                      subtitle: const Text(
+                        'Choose Sound in Android’s reminder channel for tasks and habits.',
+                      ),
+                      onTap: () => run(Reminders.sound),
+                    ),
                   SwitchListTile(
                     secondary: const Icon(Icons.fitness_center_rounded),
                     title: const Text('Advanced gym tracking'),
@@ -322,6 +376,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ]),
                 const SizedBox(height: 20),
                 group('Privacy and data', [
+                  SwitchListTile(
+                    secondary: const Icon(Icons.backup_outlined),
+                    title: const Text('Daily local backups'),
+                    subtitle: Text(
+                      'Keep 7 unencrypted JSON files in app storage, including private project details. ${Platform.isWindows ? "Runs while Epoch is open." : "Removed when you uninstall."}',
+                    ),
+                    value: scheduled,
+                    onChanged: working
+                        ? null
+                        : (v) => run(() async {
+                            await configureBackups(
+                              v,
+                              ref.read(databaseProvider),
+                              githubWorker,
+                            );
+                            if (mounted) {
+                              setState(() => scheduled = v);
+                            }
+                          }),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.history),
+                    title: const Text('Restore daily backup'),
+                    enabled: !working,
+                    onTap: () => run(restoreScheduled),
+                  ),
                   if (Platform.isAndroid || Platform.isWindows)
                     SwitchListTile(
                       secondary: const Icon(Icons.fingerprint),
