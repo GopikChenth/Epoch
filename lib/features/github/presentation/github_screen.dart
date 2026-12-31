@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:drift/drift.dart' hide Column;
 import 'dart:io';
 import 'github_activity.dart';
 import 'github_account.dart';
@@ -11,6 +12,8 @@ import '../../today/presentation/today_view_model.dart';
 import '../data/github.dart';
 import '../../../shared/spacing.dart';
 import '../../../shared/haptics.dart';
+import '../../../shared/undo.dart';
+import '../../today/presentation/global_search.dart';
 import '../../../shared/skeleton.dart';
 
 String _message(Object e) => e is FormatException
@@ -247,6 +250,7 @@ class GitHubScreen extends ConsumerStatefulWidget {
 
 class _GitHubScreenState extends ConsumerState<GitHubScreen>
     with AutomaticKeepAliveClientMixin {
+  bool archived = false;
   @override
   bool get wantKeepAlive => true;
 
@@ -259,10 +263,18 @@ class _GitHubScreenState extends ConsumerState<GitHubScreen>
       children: [
         Expanded(
           child: Text(
-            'GitHub',
+            archived ? 'Archive' : 'GitHub',
             style: Theme.of(
               context,
             ).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        ),
+        const GlobalSearchButton(),
+        IconButton(
+          tooltip: archived ? 'Active projects' : 'Archived projects',
+          onPressed: () => setState(() => archived = !archived),
+          icon: Icon(
+            archived ? Icons.arrow_back_rounded : Icons.inventory_2_outlined,
           ),
         ),
         IconButton.filledTonal(
@@ -297,16 +309,23 @@ class _GitHubScreenState extends ConsumerState<GitHubScreen>
                 const Text('Could not load saved projects.'),
               ],
             ),
-            data: (items) {
+            data: (all) {
+              final items = all
+                  .where((p) => (p.archived == true) == archived)
+                  .toList();
               if (items.isEmpty) {
                 return ListView(
                   padding: padding,
                   children: [
                     title,
-                    if (ref.watch(loginProvider).value != null)
+                    if (!archived && ref.watch(loginProvider).value != null)
                       ActivityOverview(items, widget.today),
                     const SizedBox(height: 8),
-                    const Text('Tap + to track a GitHub repository or branch.'),
+                    Text(
+                      archived
+                          ? 'No archived projects.'
+                          : 'Tap + to track a GitHub repository or branch.',
+                    ),
                   ],
                 );
               }
@@ -323,9 +342,9 @@ class _GitHubScreenState extends ConsumerState<GitHubScreen>
                           title,
                           const SizedBox(height: 8),
                           Text(
-                            '${items.length} tracked ${items.length == 1 ? "branch" : "branches"}',
+                            '${items.length} ${archived ? "archived" : "tracked"} ${items.length == 1 ? "branch" : "branches"}',
                           ),
-                          ActivityOverview(items, widget.today),
+                          if (!archived) ActivityOverview(items, widget.today),
                         ],
                       ),
                     );
@@ -381,8 +400,40 @@ class _CommitSummary {
   final DateTime? lastCommit;
 }
 
+class ProjectDetail extends ConsumerWidget {
+  const ProjectDetail(this.project, this.today, {super.key});
+  final Project project;
+  final DateTime today;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref
+        .watch(projectsProvider)
+        .value
+        ?.where((p) => p.repo == project.repo && p.branch == project.branch)
+        .firstOrNull;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Project')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (current == null)
+            const Text('Project unavailable')
+          else
+            _ProjectCard(current, today, expanded: true),
+        ],
+      ),
+    );
+  }
+}
+
 class _ProjectCard extends ConsumerStatefulWidget {
-  const _ProjectCard(this.project, this.today, {super.key});
+  const _ProjectCard(
+    this.project,
+    this.today, {
+    super.key,
+    this.expanded = false,
+  });
+  final bool expanded;
   final DateTime today;
   final Project project;
   @override
@@ -423,6 +474,8 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
       final db = ref.read(databaseProvider);
       final p = widget.project;
       if (remove) {
+        final messenger = ScaffoldMessenger.of(context);
+        String? original, excluded;
         ref.read(sessionTokensProvider).remove(p.repo);
         ref.read(githubClientProvider).evict(p.repo);
         final login = ref.read(loginProvider).value;
@@ -431,14 +484,24 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
           if (settings != null &&
               (settings.branches[p.repo] ?? settings.defaults[p.repo]) ==
                   p.branch) {
+            original = settings.encode();
             settings.select(p.repo, false);
+            excluded = settings.encode();
             await vault.write(
               key: trackingKey(login),
               value: settings.encode(),
             );
           }
         }
-        await db.delete(db.projects).delete(p);
+        final link = await db.transaction(() async {
+          final existing =
+              await (db.select(db.codingLinks)..where(
+                    (l) => l.repo.equals(p.repo) & l.branch.equals(p.branch),
+                  ))
+                  .getSingleOrNull();
+          await db.delete(db.projects).delete(p);
+          return existing;
+        });
         if (Platform.isAndroid &&
             p.isPrivate &&
             (await (db.select(
@@ -447,6 +510,17 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
           await vault.delete(key: 'private.${p.repo}');
         }
         AppHaptics.remove();
+        showUndo(messenger, 'Stopped tracking ${p.repo}', () async {
+          await db.transaction(() async {
+            await db.into(db.projects).insert(p);
+            if (link != null) await db.into(db.codingLinks).insert(link);
+          });
+          if (login != null &&
+              original != null &&
+              await vault.read(key: trackingKey(login)) == excluded) {
+            await vault.write(key: trackingKey(login), value: original);
+          }
+        });
       } else {
         final updated = await _load(
           context,
@@ -485,6 +559,7 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ExpansionTile(
+        initiallyExpanded: widget.expanded,
         key: PageStorageKey((p.repo, p.branch)),
         onExpansionChanged: (_) => AppHaptics.select(),
         shape: const Border(),
@@ -615,15 +690,44 @@ class _ProjectCardState extends ConsumerState<_ProjectCard> {
                   ),
                 ),
               ),
-              IconButton.filledTonal(
-                tooltip: 'Refresh ${p.repo} · ${p.branch}',
-                onPressed: busy ? null : () => change(false),
-                icon: const Icon(Icons.refresh_rounded),
-              ),
+              if (p.archived != true)
+                IconButton.filledTonal(
+                  tooltip: 'Refresh ${p.repo} · ${p.branch}',
+                  onPressed: busy ? null : () => change(false),
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
               PopupMenuButton<String>(
                 enabled: !busy,
-                onSelected: (_) => change(true),
+                onSelected: (action) async {
+                  if (action == 'remove') {
+                    await change(true);
+                    return;
+                  }
+                  final db = ref.read(databaseProvider);
+                  final archive = p.archived != true;
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
+                    await setProjectArchived(db, p, archive);
+                    showUndo(
+                      messenger,
+                      archive ? 'Project archived' : 'Project restored',
+                      () => setProjectArchived(db, p, !archive),
+                    );
+                  } catch (_) {
+                    if (mounted) {
+                      setState(() => error = 'Could not update archive.');
+                    }
+                  }
+                },
                 itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'archive',
+                    child: Text(
+                      p.archived == true
+                          ? 'Restore project'
+                          : 'Archive project',
+                    ),
+                  ),
                   const PopupMenuItem(
                     value: 'remove',
                     child: Text('Stop tracking'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../shared/spacing.dart';
 import '../../../shared/desktop.dart';
 import '../../../shared/haptics.dart';
+import '../../../shared/undo.dart';
 import '../../../shared/skeleton.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:expressive_ui_kit/expressive_ui_kit.dart';
@@ -10,6 +11,7 @@ import '../../tasks/presentation/task_overview.dart';
 import '../../gym/gym_progress.dart';
 import '../domain/plan.dart';
 import 'item_editor.dart';
+import 'global_search.dart';
 import 'today_view_model.dart';
 
 typedef PlannerListBuilder =
@@ -156,7 +158,10 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       ),
     );
     if (mounted && yes == true) {
-      await write((p) => p.remove(item), deleting: true);
+      await write((p) async {
+        final restore = await p.remove(item);
+        if (mounted) offerUndo(context, 'Deleted “${item.title}”', restore);
+      }, deleting: true);
     }
   }
 
@@ -218,6 +223,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                         style: theme.textTheme.titleLarge,
                       ),
                       actions: [
+                        const GlobalSearchButton(),
                         if (day != today)
                           TextButton(
                             onPressed: () => select(today),
