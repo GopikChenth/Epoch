@@ -743,7 +743,10 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(find.text('0/1'), findsOneWidget);
+      expect(
+        find.text(width < 980 ? '0 of 1 completed' : '0/1'),
+        findsOneWidget,
+      );
       expect(find.text('Shop'), findsOneWidget);
       await tester.tap(find.widgetWithText(destination, 'Habits'));
       await tester.pumpAndSettle();
