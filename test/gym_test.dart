@@ -1,6 +1,9 @@
 import 'package:drift/native.dart';
 import 'package:epoch/data/database/app_database.dart';
 import 'package:epoch/features/gym/gym_screen.dart';
+import 'package:epoch/features/gym/gym_progress.dart';
+import 'package:epoch/features/analytics/domain/habit_analytics.dart';
+import 'package:epoch/shared/time/day.dart';
 import 'package:epoch/features/settings/backup.dart';
 import 'package:epoch/features/settings/preferences.dart';
 import 'package:epoch/features/today/presentation/today_screen.dart';
@@ -10,6 +13,76 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'Gym counts each planned day once after all exercises are logged',
+    (tester) async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      preferences.advancedGym = true;
+      addTearDown(() => preferences.advancedGym = false);
+      final today = calendarDay(DateTime.now());
+      final yesterday = today.subtract(const Duration(days: 1));
+      final container = ProviderContainer(
+        overrides: [databaseProvider.overrideWithValue(db)],
+      );
+      addTearDown(container.dispose);
+      await db
+          .into(db.gymRoutines)
+          .insert(
+            GymRoutinesCompanion.insert(
+              name: 'Pull',
+              exercises: '["Row","Curl"]',
+            ),
+          );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: TodayScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gym'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pull'));
+      await tester.pumpAndSettle();
+      expect(find.text('0/2 exercises'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('0/1'), findsOneWidget);
+      Future<int> log(DateTime day, String exercise) => db
+          .into(db.gymSets)
+          .insert(
+            GymSetsCompanion.insert(
+              day: gymDate(day),
+              exercise: exercise,
+              kg: 5,
+              reps: 8,
+            ),
+          );
+      await log(today, 'Row');
+      await log(today, 'row');
+      await log(yesterday, 'Curl');
+      await tester.pumpAndSettle();
+      expect(find.text('Pull · 1/2 exercises'), findsOneWidget);
+      final id = await log(today, 'CURL');
+      await tester.pumpAndSettle();
+      expect(find.text('Pull · Routine complete'), findsOneWidget);
+      expect(find.text('1/1'), findsOneWidget);
+      final history = container.read(gymHistoryProvider(today))!;
+      expect(history.completed, {today});
+      expect(HabitAnalytics([history], yesterday, today, today).total, 1);
+      await db.delete(db.gymRoutines).go();
+      await tester.pumpAndSettle();
+      expect(find.text('1/1'), findsOneWidget);
+      await (db.delete(db.gymSets)..where((s) => s.id.equals(id))).go();
+      await tester.pumpAndSettle();
+      expect(find.text('0/1'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('Gym opens from Habits and returns with the saved set count', (
     tester,
   ) async {
@@ -37,6 +110,9 @@ void main() {
     await tester.tap(find.text('Add set'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Squat');
+    expect(find.text('Bodyweight'), findsOneWidget);
+    await tester.drag(find.byType(ListWheelScrollView), const Offset(0, -65));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).last, '8');
     await tester.tap(find.text('Save set'));
     await tester.pumpAndSettle();
@@ -48,6 +124,7 @@ void main() {
     await openPlanner();
     expect(find.text('Gym'), findsNothing);
     expect((await db.select(db.gymSets).getSingle()).exercise, 'Squat');
+    expect((await db.select(db.gymSets).getSingle()).kg, greaterThan(0));
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
@@ -127,11 +204,18 @@ void main() {
         .insert(
           GymRoutinesCompanion.insert(name: 'Pull', exercises: '["Row"]'),
         );
+    await assignRoutine(
+      db,
+      DateTime.utc(2026, 1, 1),
+      await db.select(db.gymRoutines).getSingle(),
+    );
     final backup = EpochBackup.decode((await EpochBackup.capture(db)).encode());
+    await db.delete(db.gymPlans).go();
     await db.delete(db.gymRoutines).go();
     await db.delete(db.gymSets).go();
     await backup.replaceData(db);
     expect((await db.select(db.gymRoutines).getSingle()).name, 'Pull');
+    expect((await db.select(db.gymPlans).getSingle()).day, '2026-01-01');
     expect((await db.select(db.gymSets).getSingle()).kg, 22.5);
   });
 }

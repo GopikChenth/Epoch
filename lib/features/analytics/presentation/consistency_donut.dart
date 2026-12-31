@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:expressive_ui_kit/expressive_ui_kit.dart';
 import 'package:flutter/material.dart';
 import '../domain/habit_analytics.dart';
 
@@ -9,6 +10,7 @@ class ConsistencyDonut extends StatelessWidget {
     this.habitCount,
     this.summary,
   });
+
   final Widget? summary;
   final HabitAnalytics stats;
   final int? habitCount;
@@ -18,105 +20,175 @@ class ConsistencyDonut extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final track = Color.alphaBlend(
-      colors.primary.withValues(alpha: .18),
+      colors.primary.withValues(alpha: .16),
       colors.surfaceContainerHighest,
     );
-    Widget metric(Color color, String label, int value) => Row(
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          child: const SizedBox.square(dimension: 10),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$value',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(label, style: theme.textTheme.bodyMedium),
-            ],
+
+    Widget metricCard({
+      required Color background,
+      required Color foreground,
+      required IconData icon,
+      required String label,
+      required int value,
+      required double radius,
+    }) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: foreground.withValues(alpha: .12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 16, color: foreground),
           ),
-        ),
-      ],
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$value',
+                  style: METypography.emphasize(
+                    theme.textTheme.titleLarge!,
+                  ).copyWith(color: foreground, height: 1.05),
+                ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: foreground.withValues(alpha: .82),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
-    return Row(
-      children: [
-        Expanded(
-          flex: summary == null ? 6 : 5,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 208),
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: RepaintBoundary(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: stats.score),
-                    curve: Curves.easeOutCubic,
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 520),
-                    builder: (_, score, child) => CustomPaint(
-                      painter: _Ring(score, colors.primary, track),
-                      child: child,
-                    ),
-                    child: FractionallySizedBox(
-                      widthFactor: .64,
-                      heightFactor: .64,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              stats.total == 0
-                                  ? '—'
-                                  : '${(stats.score * 100).round()}%',
-                              style: theme.textTheme.displaySmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -1.5,
-                              ),
-                            ),
-                            Text(
-                              summary == null ? 'of goals' : 'Consistency',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+
+    final donut = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 196),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: RepaintBoundary(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: stats.score),
+              curve: Curves.easeOutCubic,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 520),
+              builder: (_, score, child) => CustomPaint(
+                painter: _Ring(score, colors.primary, track),
+                child: child,
+              ),
+              child: FractionallySizedBox(
+                widthFactor: .62,
+                heightFactor: .62,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        stats.total == 0
+                            ? '—'
+                            : '${(stats.score * 100).round()}%',
+                        style: METypography.emphasize(
+                          theme.textTheme.displaySmall!,
+                        ).copyWith(letterSpacing: -1.6, height: 1),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        summary == null ? 'of goals' : 'Consistency',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          flex: summary == null ? 4 : 5,
-          child:
-              summary ??
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 12,
-                children: [
-                  metric(colors.primary, 'Completed', stats.completed),
-                  metric(track, 'Missed', stats.missed),
-                  if (habitCount != null)
-                    Text(
-                      '$habitCount ${habitCount == 1 ? "habit" : "habits"}',
-                      style: theme.textTheme.labelMedium,
+      ),
+    );
+
+    final rightPane =
+        summary ??
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            metricCard(
+              background: colors.primaryContainer,
+              foreground: colors.onPrimaryContainer,
+              icon: Icons.check_rounded,
+              label: 'Completed',
+              value: stats.completed,
+              radius: MECorners.largeIncreased,
+            ),
+            metricCard(
+              background: colors.surfaceContainerHighest,
+              foreground: colors.onSurface,
+              icon: Icons.close_rounded,
+              label: 'Missed',
+              value: stats.missed,
+              radius: MECorners.medium,
+            ),
+            if (habitCount != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: ShapeDecoration(
+                    color: colors.secondaryContainer,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Text(
+                    '$habitCount ${habitCount == 1 ? "habit" : "habits"}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onSecondaryContainer,
+                      fontWeight: FontWeight.w600,
                     ),
-                ],
+                  ),
+                ),
               ),
-        ),
-      ],
+          ],
+        );
+
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (bounds.maxWidth < 252) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 16,
+            children: [
+              SizedBox(height: 164, child: donut),
+              rightPane,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(flex: summary == null ? 5 : 5, child: donut),
+            const SizedBox(width: 14),
+            Expanded(flex: summary == null ? 5 : 6, child: rightPane),
+          ],
+        );
+      },
     );
   }
 }
@@ -125,10 +197,11 @@ class _Ring extends CustomPainter {
   const _Ring(this.value, this.active, this.track);
   final double value;
   final Color active, track;
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final width = size.shortestSide * .125;
+    final width = size.shortestSide * .14;
     final radius = (size.shortestSide - width) / 2;
     final paint = Paint()
       ..style = PaintingStyle.stroke
@@ -148,7 +221,7 @@ class _Ring extends CustomPainter {
     final sweep = turn * value;
     // Round the corners independently so tiny slices keep the same ring width.
     final small = math.min(sweep, turn - sweep);
-    final gap = math.min(4 / radius, small * .25);
+    final gap = math.min(4.5 / radius, small * .25);
     final outer = radius + width / 2;
     final inner = radius - width / 2;
     final corner = math.min(width / 2, inner * (small - gap) * .48);

@@ -15,10 +15,12 @@ class HabitOptions {
   final double? target;
   final bool reminder;
 
+  static final _trailingZero = RegExp(r'\.0$');
+
   bool scheduled(DateTime date) =>
       weeklyGoal != null || weekdays & (1 << (date.weekday - 1)) != 0;
   String format(double amount) =>
-      '${amount.toString().replaceFirst(RegExp(r'\.0$'), '')} $unit'.trim();
+      '${amount.toString().replaceFirst(_trailingZero, '')} $unit'.trim();
 }
 
 class HabitHistory {

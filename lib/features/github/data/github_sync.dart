@@ -57,50 +57,76 @@ Future<({int synced, int failed})> importRepositories(
   bool missingOnly = false,
   Future<bool> Function()? keepGoing,
 }) async {
+  const concurrency = 4;
   final existing = {
     for (final p in await db.select(db.projects).get()) (p.repo, p.branch): p,
   };
+  final queue = [
+    for (final repo in repos.where(settings.accepts))
+      if (!missingOnly ||
+          !existing.containsKey((
+            repo.name,
+            settings.branches[repo.name] ?? repo.branch,
+          )))
+        (
+          repo: repo,
+          branch: settings.branches[repo.name] ?? repo.branch,
+          previous: existing[(
+            repo.name,
+            settings.branches[repo.name] ?? repo.branch,
+          )],
+        ),
+  ];
   var synced = 0, failed = 0;
-  for (final repo in repos.where(settings.accepts)) {
-    final branch = settings.branches[repo.name] ?? repo.branch;
-    final previous = existing[(repo.name, branch)];
-    if (missingOnly && previous != null) continue;
+  Object? fatal;
+  for (var i = 0; i < queue.length && fatal == null; i += concurrency) {
     if (keepGoing != null && !await keepGoing()) break;
-    try {
-      if (previous != null) client.seed(previous);
-      final project = await client.fetch(
-        repo.name,
-        previous == null ? login : previous.author,
-        branch,
-        token,
-      );
-      if (project.isPrivate && !settings.private) continue;
-      if (keepGoing != null && !await keepGoing()) break;
-      if (previous == null) {
-        await db
-            .into(db.projects)
-            .insert(project, mode: InsertMode.insertOrIgnore);
-      } else {
-        await storeProject(db, project, previous: previous);
-      }
-      synced++;
-    } on FormatException catch (e) {
-      if (e.message.contains('rejected the token') ||
-          e.message.contains('rate limit')) {
-        rethrow;
-      }
-      failed++;
-    } on SocketException {
-      rethrow;
-    } catch (_) {
-      failed++;
-    }
+    final batch = queue.skip(i).take(concurrency);
+    await Future.wait(
+      batch.map((item) async {
+        if (fatal != null) return;
+        try {
+          if (item.previous != null) client.seed(item.previous!);
+          final project = await client.fetch(
+            item.repo.name,
+            item.previous == null ? login : item.previous!.author,
+            item.branch,
+            token,
+          );
+          if (project.isPrivate && !settings.private) return;
+          if (fatal != null) return;
+          if (item.previous == null) {
+            await db
+                .into(db.projects)
+                .insert(project, mode: InsertMode.insertOrIgnore);
+          } else {
+            await storeProject(db, project, previous: item.previous);
+          }
+          synced++;
+        } on FormatException catch (e) {
+          if (e.message.contains('rejected the token') ||
+              e.message.contains('rate limit')) {
+            fatal ??= e;
+          } else {
+            failed++;
+          }
+        } on SocketException catch (e) {
+          fatal ??= e;
+        } catch (_) {
+          failed++;
+        }
+      }),
+    );
   }
+  if (fatal != null) throw fatal!;
   return (synced: synced, failed: failed);
 }
 
 const job = 'epoch.github.sync';
-final loginProvider = FutureProvider((ref) => vault.read(key: 'github.login'));
+final loginProvider = FutureProvider(
+  (ref) => vault.read(key: 'github.login'),
+  retry: (_, _) => null,
+);
 final syncProvider = FutureProvider(
   (ref) async => Platform.isAndroid && await vault.read(key: job) != null,
 );
@@ -135,7 +161,7 @@ Future<void> applyActivity(
   )..where((h) => h.id.equals(link.habit))).getSingleOrNull();
   if (habit == null || habit.target != null) return;
   final applied = Set<String>.from(jsonDecode(link.applied));
-  final old = applied.length;
+  final toInsert = <HabitLogsCompanion>[];
   for (final date in activityDays(project, link.login)) {
     if (date.isBefore(link.since.toUtc()) ||
         date.isBefore(habit.firstDay.toUtc()) ||
@@ -147,14 +173,12 @@ Future<void> applyActivity(
       continue;
     }
     if (!applied.add(date.toIso8601String())) continue;
-    await db
-        .into(db.habitLogs)
-        .insert(
-          HabitLogsCompanion.insert(habit: habit.id, day: date),
-          mode: InsertMode.insertOrIgnore,
-        );
+    toInsert.add(HabitLogsCompanion.insert(habit: habit.id, day: date));
   }
-  if (old != applied.length) {
+  if (toInsert.isNotEmpty) {
+    await db.batch((b) {
+      b.insertAll(db.habitLogs, toInsert, mode: InsertMode.insertOrIgnore);
+    });
     await db
         .update(db.codingLinks)
         .replace(link.copyWith(applied: jsonEncode(applied.toList())));
@@ -260,25 +284,40 @@ void githubWorker() {
           catalog.close();
         }
       }
-      for (final p in saved) {
+      const concurrency = 4;
+      final eligible = [
+        for (final p in saved)
+          if ((settings == null || settings.enabled(p.repo)) &&
+              (settings == null || !p.isPrivate || settings.private))
+            p,
+      ];
+      for (var i = 0; i < eligible.length; i += concurrency) {
         if (await vault.read(key: job) == null) break;
-        if (settings != null && !settings.enabled(p.repo)) continue;
-        if (settings != null && p.isPrivate && !settings.private) continue;
-        final access = p.isPrivate
-            ? await vault.read(key: 'private.${p.repo}') ??
-                  (settings?.private == true ? token : null)
-            : token;
-        if (p.isPrivate && access == null) continue;
-        try {
-          client.seed(p);
-          final result = await client.fetch(p.repo, p.author, p.branch, access);
-          await storeProject(db, result, previous: p);
-        } on FormatException {
-          // Permission errors must wait for the next scheduled run or a credential change.
-          continue;
-        } catch (_) {
-          failed = true;
-        }
+        final batch = eligible.skip(i).take(concurrency);
+        await Future.wait(
+          batch.map((p) async {
+            final access = p.isPrivate
+                ? await vault.read(key: 'private.${p.repo}') ??
+                      (settings?.private == true ? token : null)
+                : token;
+            if (p.isPrivate && access == null) return;
+            try {
+              client.seed(p);
+              final result = await client.fetch(
+                p.repo,
+                p.author,
+                p.branch,
+                access,
+              );
+              await storeProject(db, result, previous: p);
+            } on FormatException {
+              // Permission errors must wait for the next scheduled run or a credential change.
+              return;
+            } catch (_) {
+              failed = true;
+            }
+          }),
+        );
       }
       return !failed;
     } on FormatException {

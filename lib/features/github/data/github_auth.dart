@@ -1,5 +1,5 @@
-import 'dart:convert';
 import 'dart:io';
+import 'github.dart';
 
 class DeviceLogin {
   final _client = HttpClient()..userAgent = 'Epoch-Planner';
@@ -22,7 +22,7 @@ class DeviceLogin {
     );
     request.write(Uri(queryParameters: fields).query);
     final response = await request.close();
-    return jsonDecode(await utf8.decoder.bind(response).join());
+    return await jsonUtf8Decoder.bind(response).single as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> renew(String id, String refresh) async {
@@ -51,7 +51,8 @@ class DeviceLogin {
     request.followRedirects = false;
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     final response = await request.close();
-    final profile = jsonDecode(await utf8.decoder.bind(response).join());
+    final profile =
+        await jsonUtf8Decoder.bind(response).single as Map<String, dynamic>;
     if (response.statusCode != 200 || profile['login'] == null) {
       throw const FormatException(
         'Could not verify the GitHub account. Check the token and its expiry.',

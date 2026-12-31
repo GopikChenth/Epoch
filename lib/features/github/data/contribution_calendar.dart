@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'github.dart';
 import 'github_sync.dart';
 import 'repository_catalog.dart';
 
@@ -59,42 +60,76 @@ class ContributionCalendar {
     String login,
     DateTime today,
   ) async {
+    const concurrency = 4;
     final seen = <String>{};
     first = today.subtract(const Duration(days: 364));
     var failed = 0;
-    for (final repo in (await catalog.repositories()).where(tracking.accepts)) {
-      try {
-        final branches = await catalog.branches(repo.name);
-        for (final branch in branches) {
-          await for (final entry in catalog.commits(
-            repo.name,
-            branch,
-            login,
-            first!,
-          )) {
-            if (!seen.add(entry['sha'] as String)) continue;
-            final date = DateTime.parse(
-              entry['commit']['author']['date'],
-            ).toUtc();
-            final day = DateTime.utc(date.year, date.month, date.day);
-            if (day.isBefore(first!) || day.isAfter(today)) continue;
-            final count = counts.update(day, (v) => v + 1, ifAbsent: () => 1);
-            levels[day] = count >= 10
-                ? 4
-                : count >= 5
-                ? 3
-                : count >= 2
-                ? 2
-                : 1;
+    Object? fatal;
+    final repos = (await catalog.repositories()).where(tracking.accepts).toList();
+    final targets = <(String, String)>[];
+
+    bool isFatal(FormatException e) =>
+        e.message.contains('rate limit') || e.message.contains('expired');
+
+    for (var i = 0; i < repos.length && fatal == null; i += concurrency) {
+      final batch = repos.skip(i).take(concurrency);
+      await Future.wait(
+        batch.map((repo) async {
+          try {
+            final branches = await catalog.branches(repo.name);
+            for (final branch in branches) {
+              targets.add((repo.name, branch));
+            }
+          } on FormatException catch (e) {
+            if (isFatal(e)) {
+              fatal ??= e;
+            } else {
+              failed++;
+            }
           }
-        }
-      } on FormatException catch (e) {
-        if (e.message.contains('rate limit') || e.message.contains('expired')) {
-          rethrow;
-        }
-        failed++;
-      }
+        }),
+      );
     }
+    if (fatal != null) throw fatal!;
+
+    for (var i = 0; i < targets.length && fatal == null; i += concurrency) {
+      final batch = targets.skip(i).take(concurrency);
+      await Future.wait(
+        batch.map((target) async {
+          if (fatal != null) return;
+          try {
+            await for (final entry in catalog.commits(
+              target.$1,
+              target.$2,
+              login,
+              first!,
+            )) {
+              if (!seen.add(entry['sha'] as String)) continue;
+              final date = DateTime.parse(
+                entry['commit']['author']['date'],
+              ).toUtc();
+              final day = DateTime.utc(date.year, date.month, date.day);
+              if (day.isBefore(first!) || day.isAfter(today)) continue;
+              final count = counts.update(day, (v) => v + 1, ifAbsent: () => 1);
+              levels[day] = count >= 10
+                  ? 4
+                  : count >= 5
+                  ? 3
+                  : count >= 2
+                  ? 2
+                  : 1;
+            }
+          } on FormatException catch (e) {
+            if (isFatal(e)) {
+              fatal ??= e;
+            } else {
+              failed++;
+            }
+          }
+        }),
+      );
+    }
+    if (fatal != null) throw fatal!;
     if (failed > 0) {
       warning =
           'Incomplete scan · $failed repositories could not be fully read.';
@@ -140,14 +175,30 @@ Future<ContributionCalendar> loadProfile(
     }),
   );
   final response = await request.close();
-  final body = await utf8.decoder.bind(response).join();
   if (response.statusCode != 200) {
+    await response.drain<void>();
     throw const FormatException(
       'GitHub profile unavailable. Check account permissions or reconnect.',
     );
   }
-  return ContributionCalendar.profile(jsonDecode(body), login);
+  final body = await jsonUtf8Decoder.bind(response).single as Map<String, dynamic>;
+  return ContributionCalendar.profile(body, login);
 }
+
+final cachedCalendarProvider = FutureProvider.autoDispose
+    .family<ContributionCalendar?, ({String login, bool branches})>((
+      ref,
+      key,
+    ) async {
+      try {
+        final raw = await vault.read(
+          key: 'calendar.${key.login}.${key.branches}',
+        );
+        return raw == null ? null : ContributionCalendar.cached(raw);
+      } catch (_) {
+        return null;
+      }
+    }, retry: (_, _) => null);
 
 final calendarProvider = FutureProvider.autoDispose
     .family<ContributionCalendar, CalendarRequest>((ref, key) async {

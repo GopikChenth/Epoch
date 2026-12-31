@@ -8,6 +8,7 @@ import 'package:epoch/data/database/app_database.dart';
 import 'package:epoch/features/analytics/domain/habit_analytics.dart';
 import 'package:epoch/features/github/data/github.dart';
 import 'package:epoch/features/habits/domain/habit_history.dart';
+import 'package:epoch/features/settings/backup.dart';
 import 'package:epoch/features/today/data/local_planner.dart';
 import 'package:epoch/features/today/domain/plan.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -233,7 +234,7 @@ void main() {
       final second = await client.fetch('team/app', null, 'main', null);
       expect(lastIfNoneMatch, '"v1"');
       expect(requests, ['/repos/team/app']);
-      expect(second.commitDays, first.commitDays);
+      expect(identical(second.commitDays, first.commitDays), isTrue);
 
       // Third fetch after push sends `since` and merges with existing commit days.
       requests.clear();
@@ -271,4 +272,70 @@ void main() {
       expect(lastIfNoneMatch, isNull);
     },
   );
+
+  test('v12 migrates to v13 with gym_sets_day_idx', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (sqlite) {
+          sqlite.execute(
+            'CREATE TABLE habits(id INTEGER PRIMARY KEY, title TEXT, first_day INTEGER, time_minutes INTEGER, description TEXT, weekdays INTEGER, target REAL, unit TEXT, reminder INTEGER, weekly_goal INTEGER)',
+          );
+          sqlite.execute(
+            'CREATE TABLE habit_logs(habit INTEGER, day INTEGER, amount REAL, recovery TEXT, PRIMARY KEY(habit, day))',
+          );
+          sqlite.execute(
+            'CREATE TABLE tasks(id INTEGER PRIMARY KEY, title TEXT, day INTEGER, done INTEGER, reminder_minutes INTEGER)',
+          );
+          sqlite.execute(
+            'CREATE TABLE projects(repo TEXT, branch TEXT, is_private INTEGER, author TEXT, commit_days TEXT, status TEXT, open_items INTEGER, pushed INTEGER, refreshed INTEGER, PRIMARY KEY(repo, branch))',
+          );
+          sqlite.execute(
+            'CREATE TABLE coding_links(login TEXT, repo TEXT, branch TEXT, habit INTEGER, since INTEGER, applied TEXT, PRIMARY KEY(repo, branch))',
+          );
+          sqlite.execute(
+            'CREATE TABLE gym_sets(id INTEGER PRIMARY KEY, day TEXT, exercise TEXT, kg REAL, reps INTEGER)',
+          );
+          sqlite.execute(
+            'CREATE TABLE gym_routines(id INTEGER PRIMARY KEY, name TEXT, exercises TEXT)',
+          );
+          sqlite.execute('PRAGMA user_version = 12');
+        },
+      ),
+    );
+    addTearDown(db.close);
+    final indexes = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'gym_sets_day_idx'",
+        )
+        .get();
+    expect(indexes.map((row) => row.read<String>('name')).toList(), [
+      'gym_sets_day_idx',
+    ]);
+  });
+
+  test('EpochBackup encodeAsync and decodeAsync round-trip in an isolate', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db
+        .into(db.gymSets)
+        .insert(
+          GymSetsCompanion.insert(
+            day: '2026-01-01',
+            exercise: 'Press',
+            kg: 40,
+            reps: 5,
+          ),
+        );
+    final bytes = await (await EpochBackup.capture(db)).encodeAsync();
+    final decoded = await EpochBackup.decodeAsync(bytes);
+    expect(decoded.sets!.single.exercise, 'Press');
+    expect(decoded.sets!.single.kg, 40);
+  });
+
+  test('EpochBackup encodeAsync and decodeAsync reject invalid data', () async {
+    expect(
+      () => EpochBackup.decodeAsync(utf8.encode('{"format":"wrong"}')),
+      throwsFormatException,
+    );
+  });
 }

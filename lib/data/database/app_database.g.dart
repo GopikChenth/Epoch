@@ -2815,6 +2815,316 @@ class GymRoutinesCompanion extends UpdateCompanion<GymRoutine> {
   }
 }
 
+class $GymPlansTable extends GymPlans with TableInfo<$GymPlansTable, GymPlan> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $GymPlansTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dayMeta = const VerificationMeta('day');
+  @override
+  late final GeneratedColumn<String> day = GeneratedColumn<String>(
+    'day',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _routineIdMeta = const VerificationMeta(
+    'routineId',
+  );
+  @override
+  late final GeneratedColumn<int> routineId = GeneratedColumn<int>(
+    'routine_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _exercisesMeta = const VerificationMeta(
+    'exercises',
+  );
+  @override
+  late final GeneratedColumn<String> exercises = GeneratedColumn<String>(
+    'exercises',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [day, routineId, name, exercises];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'gym_plans';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<GymPlan> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('day')) {
+      context.handle(
+        _dayMeta,
+        day.isAcceptableOrUnknown(data['day']!, _dayMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dayMeta);
+    }
+    if (data.containsKey('routine_id')) {
+      context.handle(
+        _routineIdMeta,
+        routineId.isAcceptableOrUnknown(data['routine_id']!, _routineIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_routineIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('exercises')) {
+      context.handle(
+        _exercisesMeta,
+        exercises.isAcceptableOrUnknown(data['exercises']!, _exercisesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_exercisesMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {day};
+  @override
+  GymPlan map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return GymPlan(
+      day: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}day'],
+      )!,
+      routineId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}routine_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      exercises: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exercises'],
+      )!,
+    );
+  }
+
+  @override
+  $GymPlansTable createAlias(String alias) {
+    return $GymPlansTable(attachedDatabase, alias);
+  }
+}
+
+class GymPlan extends DataClass implements Insertable<GymPlan> {
+  final String day;
+  final int routineId;
+  final String name;
+  final String exercises;
+  const GymPlan({
+    required this.day,
+    required this.routineId,
+    required this.name,
+    required this.exercises,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['day'] = Variable<String>(day);
+    map['routine_id'] = Variable<int>(routineId);
+    map['name'] = Variable<String>(name);
+    map['exercises'] = Variable<String>(exercises);
+    return map;
+  }
+
+  GymPlansCompanion toCompanion(bool nullToAbsent) {
+    return GymPlansCompanion(
+      day: Value(day),
+      routineId: Value(routineId),
+      name: Value(name),
+      exercises: Value(exercises),
+    );
+  }
+
+  factory GymPlan.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return GymPlan(
+      day: serializer.fromJson<String>(json['day']),
+      routineId: serializer.fromJson<int>(json['routineId']),
+      name: serializer.fromJson<String>(json['name']),
+      exercises: serializer.fromJson<String>(json['exercises']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'day': serializer.toJson<String>(day),
+      'routineId': serializer.toJson<int>(routineId),
+      'name': serializer.toJson<String>(name),
+      'exercises': serializer.toJson<String>(exercises),
+    };
+  }
+
+  GymPlan copyWith({
+    String? day,
+    int? routineId,
+    String? name,
+    String? exercises,
+  }) => GymPlan(
+    day: day ?? this.day,
+    routineId: routineId ?? this.routineId,
+    name: name ?? this.name,
+    exercises: exercises ?? this.exercises,
+  );
+  GymPlan copyWithCompanion(GymPlansCompanion data) {
+    return GymPlan(
+      day: data.day.present ? data.day.value : this.day,
+      routineId: data.routineId.present ? data.routineId.value : this.routineId,
+      name: data.name.present ? data.name.value : this.name,
+      exercises: data.exercises.present ? data.exercises.value : this.exercises,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GymPlan(')
+          ..write('day: $day, ')
+          ..write('routineId: $routineId, ')
+          ..write('name: $name, ')
+          ..write('exercises: $exercises')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(day, routineId, name, exercises);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is GymPlan &&
+          other.day == this.day &&
+          other.routineId == this.routineId &&
+          other.name == this.name &&
+          other.exercises == this.exercises);
+}
+
+class GymPlansCompanion extends UpdateCompanion<GymPlan> {
+  final Value<String> day;
+  final Value<int> routineId;
+  final Value<String> name;
+  final Value<String> exercises;
+  final Value<int> rowid;
+  const GymPlansCompanion({
+    this.day = const Value.absent(),
+    this.routineId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.exercises = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  GymPlansCompanion.insert({
+    required String day,
+    required int routineId,
+    required String name,
+    required String exercises,
+    this.rowid = const Value.absent(),
+  }) : day = Value(day),
+       routineId = Value(routineId),
+       name = Value(name),
+       exercises = Value(exercises);
+  static Insertable<GymPlan> custom({
+    Expression<String>? day,
+    Expression<int>? routineId,
+    Expression<String>? name,
+    Expression<String>? exercises,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (day != null) 'day': day,
+      if (routineId != null) 'routine_id': routineId,
+      if (name != null) 'name': name,
+      if (exercises != null) 'exercises': exercises,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  GymPlansCompanion copyWith({
+    Value<String>? day,
+    Value<int>? routineId,
+    Value<String>? name,
+    Value<String>? exercises,
+    Value<int>? rowid,
+  }) {
+    return GymPlansCompanion(
+      day: day ?? this.day,
+      routineId: routineId ?? this.routineId,
+      name: name ?? this.name,
+      exercises: exercises ?? this.exercises,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (day.present) {
+      map['day'] = Variable<String>(day.value);
+    }
+    if (routineId.present) {
+      map['routine_id'] = Variable<int>(routineId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (exercises.present) {
+      map['exercises'] = Variable<String>(exercises.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GymPlansCompanion(')
+          ..write('day: $day, ')
+          ..write('routineId: $routineId, ')
+          ..write('name: $name, ')
+          ..write('exercises: $exercises, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2825,6 +3135,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CodingLinksTable codingLinks = $CodingLinksTable(this);
   late final $GymSetsTable gymSets = $GymSetsTable(this);
   late final $GymRoutinesTable gymRoutines = $GymRoutinesTable(this);
+  late final $GymPlansTable gymPlans = $GymPlansTable(this);
   late final Index habitsFirstDayIdx = Index(
     'habits_first_day_idx',
     'CREATE INDEX habits_first_day_idx ON habits (first_day)',
@@ -2832,6 +3143,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final Index tasksDayIdx = Index(
     'tasks_day_idx',
     'CREATE INDEX tasks_day_idx ON tasks (day)',
+  );
+  late final Index gymSetsDayIdx = Index(
+    'gym_sets_day_idx',
+    'CREATE INDEX gym_sets_day_idx ON gym_sets (day, id)',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -2845,8 +3160,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     codingLinks,
     gymSets,
     gymRoutines,
+    gymPlans,
     habitsFirstDayIdx,
     tasksDayIdx,
+    gymSetsDayIdx,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -4831,6 +5148,190 @@ typedef $$GymRoutinesTableProcessedTableManager =
       GymRoutine,
       PrefetchHooks Function()
     >;
+typedef $$GymPlansTableCreateCompanionBuilder =
+    GymPlansCompanion Function({
+      required String day,
+      required int routineId,
+      required String name,
+      required String exercises,
+      Value<int> rowid,
+    });
+typedef $$GymPlansTableUpdateCompanionBuilder =
+    GymPlansCompanion Function({
+      Value<String> day,
+      Value<int> routineId,
+      Value<String> name,
+      Value<String> exercises,
+      Value<int> rowid,
+    });
+
+class $$GymPlansTableFilterComposer
+    extends Composer<_$AppDatabase, $GymPlansTable> {
+  $$GymPlansTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get routineId => $composableBuilder(
+    column: $table.routineId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exercises => $composableBuilder(
+    column: $table.exercises,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$GymPlansTableOrderingComposer
+    extends Composer<_$AppDatabase, $GymPlansTable> {
+  $$GymPlansTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get day => $composableBuilder(
+    column: $table.day,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get routineId => $composableBuilder(
+    column: $table.routineId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exercises => $composableBuilder(
+    column: $table.exercises,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$GymPlansTableAnnotationComposer
+    extends Composer<_$AppDatabase, $GymPlansTable> {
+  $$GymPlansTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => column);
+
+  GeneratedColumn<int> get routineId =>
+      $composableBuilder(column: $table.routineId, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get exercises =>
+      $composableBuilder(column: $table.exercises, builder: (column) => column);
+}
+
+class $$GymPlansTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $GymPlansTable,
+          GymPlan,
+          $$GymPlansTableFilterComposer,
+          $$GymPlansTableOrderingComposer,
+          $$GymPlansTableAnnotationComposer,
+          $$GymPlansTableCreateCompanionBuilder,
+          $$GymPlansTableUpdateCompanionBuilder,
+          (GymPlan, BaseReferences<_$AppDatabase, $GymPlansTable, GymPlan>),
+          GymPlan,
+          PrefetchHooks Function()
+        > {
+  $$GymPlansTableTableManager(_$AppDatabase db, $GymPlansTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$GymPlansTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$GymPlansTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$GymPlansTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> day = const Value.absent(),
+                Value<int> routineId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> exercises = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => GymPlansCompanion(
+                day: day,
+                routineId: routineId,
+                name: name,
+                exercises: exercises,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String day,
+                required int routineId,
+                required String name,
+                required String exercises,
+                Value<int> rowid = const Value.absent(),
+              }) => GymPlansCompanion.insert(
+                day: day,
+                routineId: routineId,
+                name: name,
+                exercises: exercises,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$GymPlansTable, GymPlan>(table),
+                  BaseReferences<_$AppDatabase, $GymPlansTable, GymPlan>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$GymPlansTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $GymPlansTable,
+      GymPlan,
+      $$GymPlansTableFilterComposer,
+      $$GymPlansTableOrderingComposer,
+      $$GymPlansTableAnnotationComposer,
+      $$GymPlansTableCreateCompanionBuilder,
+      $$GymPlansTableUpdateCompanionBuilder,
+      (GymPlan, BaseReferences<_$AppDatabase, $GymPlansTable, GymPlan>),
+      GymPlan,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4849,4 +5350,6 @@ class $AppDatabaseManager {
       $$GymSetsTableTableManager(_db, _db.gymSets);
   $$GymRoutinesTableTableManager get gymRoutines =>
       $$GymRoutinesTableTableManager(_db, _db.gymRoutines);
+  $$GymPlansTableTableManager get gymPlans =>
+      $$GymPlansTableTableManager(_db, _db.gymPlans);
 }

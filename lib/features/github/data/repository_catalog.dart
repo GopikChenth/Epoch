@@ -96,7 +96,7 @@ class RepositoryCatalog {
           'Could not list repositories or branches. Check your GitHub App installation and access.',
       });
     }
-    return jsonDecode(await utf8.decoder.bind(response).join()) as List;
+    return await jsonUtf8Decoder.bind(response).single as List;
   }
 
   Stream<Map<String, dynamic>> _rows(

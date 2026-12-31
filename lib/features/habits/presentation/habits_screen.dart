@@ -12,10 +12,12 @@ class HabitsScreen extends StatefulWidget {
     required this.day,
     required this.today,
     required this.onSelect,
+    this.showOverview = true,
   });
 
   final DateTime day, today;
   final ValueChanged<DateTime> onSelect;
+  final bool showOverview;
 
   @override
   State<HabitsScreen> createState() => _HabitsScreenState();
@@ -33,8 +35,9 @@ class _HabitsScreenState extends State<HabitsScreen>
     final today = widget.today;
     final onSelect = widget.onSelect;
     return ListenableBuilder(
-      listenable: preferences,
+      listenable: preferences.gymListenable,
       builder: (context, _) => PlannerPage(
+        showOverview: widget.showOverview,
         headerCard: preferences.advancedGym
             ? GymCard(day: day, today: today)
             : null,

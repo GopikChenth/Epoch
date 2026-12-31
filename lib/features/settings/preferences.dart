@@ -9,8 +9,17 @@ enum Appearance { system, light, dark, amoled }
 
 final preferences = EpochPreferences();
 
+class _Signal extends ChangeNotifier {
+  void fire() => notifyListeners();
+}
+
 class EpochPreferences extends ChangeNotifier {
   late final _store = SharedPreferencesAsync();
+  final _themeSignal = _Signal();
+  final _gymSignal = _Signal();
+  Listenable get themeListenable => _themeSignal;
+  Listenable get gymListenable => _gymSignal;
+
   Appearance mode = Appearance.system;
   int accent = 0xff6750a4;
   bool dynamicColors = false;
@@ -19,8 +28,11 @@ class EpochPreferences extends ChangeNotifier {
 
   Future<void> setAdvancedGym(bool value) async {
     await _store.setBool('advancedGym', value);
-    advancedGym = value;
-    notifyListeners();
+    if (advancedGym != value) {
+      advancedGym = value;
+      _gymSignal.fire();
+      notifyListeners();
+    }
   }
   Future<void> load() async {
     final data = await _store.getAll();
@@ -56,18 +68,31 @@ class EpochPreferences extends ChangeNotifier {
     bool? dynamicMode,
     HapticLevel? feedback,
   }) async {
-    if (appearance != null) mode = appearance;
-    if (color != null) accent = color;
-    if (dynamicMode != null) dynamicColors = dynamicMode;
-    if (feedback != null) AppHaptics.level = feedback;
+    final themeChanged =
+        (appearance != null && appearance != mode) ||
+        (color != null && color != accent) ||
+        (dynamicMode != null && dynamicMode != dynamicColors);
+    final writes = <Future<void>>[];
+    if (appearance != null && appearance != mode) {
+      mode = appearance;
+      writes.add(_store.setString('appearance', mode.name));
+    }
+    if (color != null && color != accent) {
+      accent = color;
+      writes.add(_store.setInt('accent', accent));
+    }
+    if (dynamicMode != null && dynamicMode != dynamicColors) {
+      dynamicColors = dynamicMode;
+      writes.add(_store.setBool('dynamic', dynamicColors));
+    }
+    if (feedback != null && feedback != AppHaptics.level) {
+      AppHaptics.level = feedback;
+      writes.add(_store.setString('feedback', AppHaptics.level.name));
+    }
+    if (themeChanged) _themeSignal.fire();
     notifyListeners();
     AppHaptics.select();
-    await Future.wait([
-      _store.setString('appearance', mode.name),
-      _store.setInt('accent', accent),
-      _store.setBool('dynamic', dynamicColors),
-      _store.setString('feedback', AppHaptics.level.name),
-    ]);
+    if (writes.isNotEmpty) await Future.wait(writes);
   }
 }
 

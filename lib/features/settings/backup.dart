@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 import '../../data/database/app_database.dart';
 import '../../platform/reminders.dart';
@@ -6,6 +7,8 @@ import '../github/data/github.dart';
 import '../habits/domain/habit_history.dart';
 import '../../shared/haptics.dart';
 import 'preferences.dart';
+
+final _backupCodec = json.fuse(utf8);
 
 class EpochBackup {
   final List<Habit> habits;
@@ -15,6 +18,7 @@ class EpochBackup {
   final List<CodingLink> links;
   final List<GymSet>? sets;
   final List<GymRoutine>? routines;
+  final List<GymPlan>? plans;
   final Appearance mode;
   final int accent;
   final bool dynamicColors;
@@ -28,6 +32,7 @@ class EpochBackup {
     this.links,
     this.sets,
     this.routines,
+    this.plans,
     this.mode,
     this.accent,
     this.dynamicColors,
@@ -43,6 +48,7 @@ class EpochBackup {
       await db.select(db.codingLinks).get(),
       await db.select(db.gymSets).get(),
       await db.select(db.gymRoutines).get(),
+      await db.select(db.gymPlans).get(),
       preferences.mode,
       preferences.accent,
       preferences.dynamicColors,
@@ -50,8 +56,8 @@ class EpochBackup {
     ),
   );
 
-  Uint8List encode() => utf8.encode(
-    jsonEncode({
+  Uint8List encode() {
+    final encoded = _backupCodec.encode({
       'format': 'epoch',
       'version': 1,
       'created': DateTime.now().toUtc().toIso8601String(),
@@ -62,16 +68,23 @@ class EpochBackup {
       'links': links,
       if (sets != null) 'gymSets': sets,
       if (routines != null) 'gymRoutines': routines,
+      if (plans != null) 'gymPlans': plans,
       'mode': mode.name,
       'accent': accent,
       'dynamic': dynamicColors,
       'haptics': feedback.name,
-    }),
-  );
+    });
+    return encoded is Uint8List ? encoded : Uint8List.fromList(encoded);
+  }
+
+  Future<Uint8List> encodeAsync() => Isolate.run(encode);
+
+  static Future<EpochBackup> decodeAsync(Uint8List bytes) =>
+      Isolate.run(() => EpochBackup.decode(bytes));
 
   factory EpochBackup.decode(Uint8List bytes) {
     try {
-      final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      final data = _backupCodec.decode(bytes) as Map<String, dynamic>;
       if (data['format'] != 'epoch' || ![1, 2].contains(data['version'])) {
         throw const FormatException();
       }
@@ -86,6 +99,9 @@ class EpochBackup {
         data.containsKey('gymSets') ? rows('gymSets', GymSet.fromJson) : null,
         data.containsKey('gymRoutines')
             ? rows('gymRoutines', GymRoutine.fromJson)
+            : null,
+        data.containsKey('gymPlans')
+            ? rows('gymPlans', GymPlan.fromJson)
             : null,
         Appearance.values.byName(data['mode']),
         data['accent'],
@@ -133,6 +149,20 @@ class EpochBackup {
             names.isNotEmpty &&
             names.every((name) => name.trim().isNotEmpty) &&
             names.map((name) => name.trim().toLowerCase()).toSet().length ==
+                names.length,
+      );
+    }
+    final plannedDays = <String>{};
+    for (final p in plans ?? const <GymPlan>[]) {
+      final names = (jsonDecode(p.exercises) as List).cast<String>();
+      require(
+        p.routineId > 0 &&
+            p.name.trim().isNotEmpty &&
+            plannedDays.add(p.day) &&
+            DateTime.parse(p.day).toIso8601String().split('T').first == p.day &&
+            names.isNotEmpty &&
+            names.every((s) => s.trim().isNotEmpty) &&
+            names.map((s) => s.trim().toLowerCase()).toSet().length ==
                 names.length,
       );
     }
@@ -211,6 +241,7 @@ class EpochBackup {
     validate();
     await db.transaction(() async {
       if (sets != null) await db.delete(db.gymSets).go();
+      if (sets != null || plans != null) await db.delete(db.gymPlans).go();
       if (routines != null) await db.delete(db.gymRoutines).go();
       await db.delete(db.codingLinks).go();
       await db.delete(db.habitLogs).go();
@@ -220,6 +251,7 @@ class EpochBackup {
       await db.batch((b) {
         b.insertAll(db.habits, habits);
         if (sets != null) b.insertAll(db.gymSets, sets!);
+        if (plans != null) b.insertAll(db.gymPlans, plans!);
         if (routines != null) b.insertAll(db.gymRoutines, routines!);
         b.insertAll(db.tasks, tasks);
         b.insertAll(db.projects, projects);

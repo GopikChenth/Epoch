@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:epoch/features/github/domain/commit_streak.dart';
 import 'package:epoch/features/github/data/github.dart';
+import 'package:epoch/features/github/data/github_sync.dart';
 import 'package:epoch/app/epoch_app.dart';
 import 'package:epoch/features/habits/domain/habit_history.dart';
 import 'package:epoch/features/habits/presentation/habit_card.dart';
@@ -133,6 +134,7 @@ void main() {
       ProviderScope(
         overrides: [
           databaseProvider.overrideWithValue(db),
+          loginProvider.overrideWith((ref) async => null),
           fetchProjectProvider.overrideWithValue(
             (repo, author, branch, token) async => Project(
               isPrivate: token != null,
@@ -420,6 +422,63 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Android task overview selects dates and survives tablet resize',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 720);
+      addTearDown(tester.view.reset);
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final planner = LocalPlanner(db);
+      final tomorrow = calendarDay(DateTime.now()).add(const Duration(days: 1));
+      await planner.save(
+        Kind.task,
+        tomorrow,
+        'Review agenda',
+        timeMinutes: 600,
+        options: const HabitOptions(reminder: true),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [plannerProvider.overrideWithValue(planner)],
+          child: MaterialApp(
+            theme: epochTheme(
+              Brightness.light,
+            ).copyWith(platform: TargetPlatform.android),
+            home: const TodayScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tasks'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Task overview'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 0 completed'), findsOneWidget);
+      tester
+          .widget<CalendarDatePicker>(find.byType(CalendarDatePicker))
+          .onDateChanged(tomorrow);
+      await tester.pumpAndSettle();
+      expect(find.text('Reminders'), findsOneWidget);
+      expect(find.text('Review agenda'), findsOneWidget);
+      await tester.tap(find.textContaining('View tasks'));
+      await tester.pumpAndSettle();
+      expect(find.text('Review agenda'), findsOneWidget);
+      tester.view.physicalSize = const Size(1100, 720);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Collapse sidebar'), findsOneWidget);
+      expect(find.text('Task overview'), findsOneWidget);
+      expect(find.text('0 of 1 completed'), findsOneWidget);
+      tester.view.physicalSize = const Size(320, 720);
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Review agenda'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('Windows sidebar keeps selection when collapsed and resized', (
     tester,
   ) async {
@@ -441,10 +500,49 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Habit overview'), findsOneWidget);
+    expect(find.byTooltip('Habit analytics'), findsNothing);
+    expect(
+      tester.getCenter(find.text('Habit overview')).dx,
+      greaterThan(tester.getCenter(find.text('Habits').last).dx),
+    );
+    await tester.tap(find.text('Yearly'));
+    await tester.pumpAndSettle();
+    expect(find.text('Consistency'), findsOneWidget);
     await tester.tap(find.widgetWithText(ListTile, 'Tasks'));
+    await tester.pump();
+    final pages = tester.widget<PageView>(find.byType(PageView).first);
+    expect(pages.controller!.page, 0);
+    expect(find.text('Habit overview'), findsNothing);
     await tester.pumpAndSettle();
     expect(find.byTooltip('Add a task'), findsOneWidget);
+    expect(find.text('Task overview'), findsOneWidget);
+    expect(find.text('0 of 0 completed'), findsOneWidget);
+    final tomorrow = calendarDay(DateTime.now()).add(const Duration(days: 1));
+    await LocalPlanner(db).save(Kind.task, tomorrow, 'Review agenda');
+    tester
+        .widget<CalendarDatePicker>(find.byType(CalendarDatePicker))
+        .onDateChanged(tomorrow);
+    await tester.pumpAndSettle();
+    expect(find.text('Review agenda'), findsOneWidget);
+    expect(find.text('0 of 1 completed'), findsOneWidget);
+    await tester.tap(find.text('Review agenda'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 1 completed'), findsOneWidget);
     final sidebar = find.byKey(const ValueKey('desktop-sidebar'));
+    List<Offset> iconPositions() => [
+      for (final icon in [
+        Icons.menu_rounded,
+        Icons.checklist_rounded,
+        Icons.repeat_rounded,
+        Icons.code_rounded,
+        Icons.settings_rounded,
+      ])
+        tester.getCenter(
+          find.descendant(of: sidebar, matching: find.byIcon(icon)),
+        ),
+    ];
+    final initialPositions = iconPositions();
     final fullSize = tester.getSize(sidebar);
     final pageWidth = tester.getSize(find.byType(PageView).first).width;
     await tester.tap(find.byTooltip('Collapse sidebar'));
@@ -452,23 +550,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     final midway = tester.getSize(sidebar);
     expect(midway.width, lessThan(fullSize.width));
-    expect(midway.height, lessThan(fullSize.height));
+    expect(midway.height, fullSize.height);
+    expect(iconPositions(), initialPositions);
     await tester.pumpAndSettle();
     expect(tester.getSize(sidebar).width, lessThan(midway.width));
-    expect(tester.getSize(sidebar).height, lessThan(midway.height));
+    expect(tester.getSize(sidebar).height, fullSize.height);
+    expect(iconPositions(), initialPositions);
     expect(
       tester.getSize(find.byType(PageView).first).width,
       greaterThan(pageWidth),
     );
     expect(find.byTooltip('Tasks'), findsOneWidget);
     await tester.tap(find.byTooltip('Expand sidebar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(iconPositions(), initialPositions);
     await tester.pumpAndSettle();
+    expect(iconPositions(), initialPositions);
     expect(
       tester.widget<ListTile>(find.widgetWithText(ListTile, 'Tasks')).selected,
       isTrue,
     );
     tester.view.physicalSize = const Size(640, 720);
     await tester.pumpAndSettle();
+    expect(find.text('Habit overview'), findsNothing);
+    expect(find.text('Task overview'), findsOneWidget);
     expect(find.byTooltip('Add a task'), findsOneWidget);
     await tester.tap(find.byTooltip('Habits'));
     await tester.pumpAndSettle();
@@ -579,10 +685,8 @@ void main() {
       final fab = find.byType(FloatingActionButton);
       expect(tester.getSize(fab), const Size.square(56));
       final fabPosition = tester.getCenter(fab);
-      expect(
-        find.widgetWithText(NavigationDestination, 'Tasks'),
-        findsOneWidget,
-      );
+      final destination = width >= 980 ? ListTile : NavigationDestination;
+      expect(find.widgetWithText(destination, 'Tasks'), findsOneWidget);
       await tester.tap(fab);
       await tester.pumpAndSettle();
       expect(find.text('Add habit'), findsOneWidget);
@@ -606,7 +710,13 @@ void main() {
       await tester.tap(close);
       await tester.pumpAndSettle();
       expect(find.text('Add habit'), findsNothing);
-      await tester.drag(find.text('Habits').first, Offset(width * .75, 0));
+      await tester.drag(
+        find.descendant(
+          of: find.byType(PageView).first,
+          matching: find.text('Habits'),
+        ),
+        Offset(width * .75, 0),
+      );
       await tester.pump(const Duration(milliseconds: 16));
       expect(fab, findsOneWidget);
       expect(tester.getCenter(fab), fabPosition);
@@ -621,7 +731,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('0/1'), findsOneWidget);
       expect(find.text('Shop'), findsOneWidget);
-      await tester.tap(find.widgetWithText(NavigationDestination, 'Habits'));
+      await tester.tap(find.widgetWithText(destination, 'Habits'));
       await tester.pumpAndSettle();
       expect(find.text('Shop'), findsNothing);
       expect(find.text('1/1'), findsOneWidget);

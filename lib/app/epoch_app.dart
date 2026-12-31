@@ -41,7 +41,7 @@ class EpochApp extends StatelessWidget {
     data: const METhemeData(),
     child: DynamicColorBuilder(
       builder: (light, dark) => ListenableBuilder(
-        listenable: preferences,
+        listenable: preferences.themeListenable,
         builder: (_, _) => MaterialApp.router(
           title: 'Epoch',
           debugShowCheckedModeBanner: false,

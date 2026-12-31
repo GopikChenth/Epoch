@@ -1,3 +1,4 @@
+import 'package:expressive_ui_kit/expressive_ui_kit.dart';
 import 'package:flutter/material.dart';
 import '../../../shared/haptics.dart';
 import '../../habits/domain/habit_history.dart';
@@ -10,14 +11,17 @@ class WeeklyCalendar extends StatefulWidget {
     required this.today,
     required this.initialDay,
   });
+
   final HabitHistory history;
   final DateTime today, initialDay;
+
   @override
   State<WeeklyCalendar> createState() => _WeeklyCalendarState();
 }
 
 class _WeeklyCalendarState extends State<WeeklyCalendar> {
   late DateTime last = mondayOf(widget.initialDay);
+
   void move(int by) {
     AppHaptics.select();
     setState(() => last = last.add(Duration(days: 7 * by)));
@@ -31,6 +35,7 @@ class _WeeklyCalendarState extends State<WeeklyCalendar> {
     final first = last.subtract(const Duration(days: 42));
     final end = last.add(const Duration(days: 6));
     final h = widget.history;
+
     Widget cell(DateTime d) {
       final done = h.completed.contains(d);
       final protected = h.recovery[d];
@@ -67,9 +72,9 @@ class _WeeklyCalendarState extends State<WeeklyCalendar> {
               color: bg,
               borderRadius: BorderRadius.circular(
                 done
-                    ? 24
+                    ? 18
                     : protected != null
-                    ? 6
+                    ? 8
                     : 12,
               ),
               border: current
@@ -83,7 +88,7 @@ class _WeeklyCalendarState extends State<WeeklyCalendar> {
               '${d.day}',
               style: theme.textTheme.labelMedium?.copyWith(
                 color: ink,
-                fontWeight: current ? FontWeight.bold : null,
+                fontWeight: current || done ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ),
@@ -91,72 +96,126 @@ class _WeeklyCalendarState extends State<WeeklyCalendar> {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Weekly progress',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            IconButton.filledTonal(
-              tooltip: 'Earlier week',
-              onPressed: first.isAfter(h.firstDay) ? () => move(-1) : null,
-              icon: const Icon(Icons.chevron_left),
-            ),
-            IconButton.filledTonal(
-              tooltip: 'Later week',
-              onPressed: last.isBefore(mondayOf(widget.today))
-                  ? () => move(1)
-                  : null,
-              icon: const Icon(Icons.chevron_right),
-            ),
-          ],
-        ),
-        Text(
-          '${dates.formatShortMonthDay(first)} – ${dates.formatMediumDate(end)}',
-          style: theme.textTheme.labelMedium,
-        ),
-        for (int row = 0; row < 7; row++)
-          Row(
-            spacing: 4,
+    Widget legendChip(Color color, String label, {bool square = false}) =>
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: ShapeDecoration(
+            color: colors.surfaceContainerHigh,
+            shape: const StadiumBorder(),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
             children: [
-              SizedBox(
-                width: 24,
-                child: Center(
-                  child: Text(
-                    dates.narrowWeekdays[(row + 1) % 7],
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colors.primary,
-                    ),
-                  ),
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(square ? 3 : 5),
                 ),
               ),
-              for (int col = 0; col < 7; col++)
-                cell(first.add(Duration(days: col * 7 + row))),
+              Text(label, style: theme.textTheme.labelSmall),
             ],
           ),
-        Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        );
+
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(MECorners.extraLarge),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
           children: [
-            Icon(Icons.circle, size: 12, color: colors.primary),
-            const Text('Completed'),
-            Icon(
-              Icons.square_rounded,
-              size: 14,
-              color: colors.tertiaryContainer,
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        'Weekly progress',
+                        style: METypography.emphasize(
+                          theme.textTheme.titleLarge!,
+                        ),
+                      ),
+                      Text(
+                        '${dates.formatShortMonthDay(first)} – ${dates.formatMediumDate(end)}',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                MEIconButton(
+                  tooltip: 'Earlier week',
+                  size: MEButtonSize.extraSmall,
+                  width: MEIconButtonWidth.narrow,
+                  onPressed: first.isAfter(h.firstDay) ? () => move(-1) : null,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                const SizedBox(width: 6),
+                MEIconButton(
+                  tooltip: 'Later week',
+                  size: MEButtonSize.extraSmall,
+                  width: MEIconButtonWidth.narrow,
+                  onPressed: last.isBefore(mondayOf(widget.today))
+                      ? () => move(1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+              ],
             ),
-            const Text('Protected'),
+            const SizedBox(height: 2),
+            RepaintBoundary(
+              child: Column(
+                spacing: 4,
+                children: [
+                  for (int row = 0; row < 7; row++)
+                    Row(
+                      spacing: 4,
+                      children: [
+                        SizedBox(
+                          width: 22,
+                          child: Center(
+                            child: Text(
+                              dates.narrowWeekdays[(row + 1) % 7],
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        for (int col = 0; col < 7; col++)
+                          cell(first.add(Duration(days: col * 7 + row))),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                legendChip(colors.primary, 'Completed'),
+                legendChip(
+                  colors.tertiaryContainer,
+                  'Protected',
+                  square: true,
+                ),
+              ],
+            ),
           ],
         ),
-      ],
+      ),
     );
   }
 }

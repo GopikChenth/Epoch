@@ -25,13 +25,16 @@ final fetchProjectProvider =
     >((ref) => ref.watch(githubClientProvider).fetch);
 final sessionTokensProvider = Provider((ref) => <String, String>{});
 
+final _repoPattern = RegExp(
+  r'^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)?'
+  r'([a-z0-9-]+/[a-z0-9_.-]+)/?$',
+  caseSensitive: false,
+);
+final _gitSuffixPattern = RegExp(r'\.git$');
+
 String? repositoryName(String input) {
-  final match = RegExp(
-    r'^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)?'
-    r'([a-z0-9-]+/[a-z0-9_.-]+)/?$',
-    caseSensitive: false,
-  ).firstMatch(input.trim());
-  final repo = match?[1]?.toLowerCase().replaceFirst(RegExp(r'\.git$'), '');
+  final match = _repoPattern.firstMatch(input.trim());
+  final repo = match?[1]?.toLowerCase().replaceFirst(_gitSuffixPattern, '');
   if (repo == null || {'', '.', '..'}.contains(repo.split('/').last)) {
     return null;
   }
@@ -51,11 +54,13 @@ class _CachedCommits {
     required this.limited,
     required this.author,
     required this.pushed,
+    required this.raw,
   });
   final Set<DateTime> days;
   final bool limited;
   final String? author;
   final DateTime? pushed;
+  final Map<String, dynamic> raw;
 }
 
 class _HttpResult {
@@ -65,7 +70,7 @@ class _HttpResult {
   final bool notModified;
 }
 
-final _jsonUtf8Decoder = json.fuse(utf8).decoder;
+final jsonUtf8Decoder = json.fuse(utf8).decoder;
 
 class GitHubClient {
   GitHubClient({HttpClient Function()? clientFactory, this.baseUri})
@@ -170,7 +175,7 @@ class GitHubClient {
         await response.drain<void>();
         throw const HttpException('GitHub unavailable');
       }
-      final body = await _jsonUtf8Decoder.bind(response).single;
+      final body = await jsonUtf8Decoder.bind(response).single;
       final etag = response.headers.value(HttpHeaders.etagHeader);
       if (useCache && etag != null) {
         _responses[cacheKey] = _CachedEntry(
@@ -206,6 +211,7 @@ class GitHubClient {
         limited: map['limited'] == true,
         author: prev.author,
         pushed: prev.pushed,
+        raw: map,
       );
     }
 
@@ -233,30 +239,27 @@ class GitHubClient {
       final pushed = DateTime.tryParse(data['pushed_at'] ?? '');
       final activePrevious = previous ?? _projects[(repo, selectedBranch)];
       final activePrevCommits = prevCommits ?? parsePrevious(activePrevious);
-      final previousData = activePrevCommits == null
-          ? null
-          : jsonDecode(activePrevious!.commitDays!);
-      final recent = <String, Map<String, dynamic>>{
-        for (final row in previousData?['recent'] ?? [])
-          row['sha']: Map<String, dynamic>.from(row),
-      };
-      final contributors = <String, Set<String>>{
-        for (final entry
-            in (previousData?['contributors'] as Map? ?? {}).entries)
-          entry.key: Set<String>.from(entry.value),
-      };
 
-      final Set<DateTime> days;
-      final bool limited;
       final unchanged =
           activePrevCommits != null &&
           ((repoResult.notModified && activePrevCommits.pushed == pushed) ||
               (pushed != null && activePrevCommits.pushed == pushed));
 
+      final String commitDays;
       if (unchanged) {
-        days = activePrevCommits.days;
-        limited = activePrevCommits.limited;
+        commitDays = activePrevious!.commitDays!;
       } else {
+        final previousData = activePrevCommits?.raw;
+        final recent = <String, Map<String, dynamic>>{
+          for (final row in previousData?['recent'] ?? [])
+            row['sha']: Map<String, dynamic>.from(row),
+        };
+        final contributors = <String, Set<String>>{
+          for (final entry
+              in (previousData?['contributors'] as Map? ?? {}).entries)
+            entry.key: Set<String>.from(entry.value),
+        };
+
         // Use a 2-day buffer on incremental fetches to absorb timezone skew
         // and differences between committer date (`since`) and author date.
         DateTime? latest;
@@ -269,7 +272,9 @@ class GitHubClient {
             ?.subtract(const Duration(days: 2))
             .toUtc()
             .toIso8601String();
-        days = since == null ? <DateTime>{} : {...activePrevCommits!.days};
+        final days = since == null
+            ? <DateTime>{}
+            : {...activePrevCommits!.days};
         var count = 0;
         var hitLimit = false;
         for (var page = 1; page <= 5; page++) {
@@ -304,27 +309,28 @@ class GitHubClient {
           if (commits.length < 100) break;
           if (page == 5) hitLimit = true;
         }
-        limited =
+        final limited =
             hitLimit ||
             count == 500 ||
             (since != null && activePrevCommits!.limited);
-      }
-
-      final ordered = recent.values.toList()
-        ..sort(
-          (a, b) =>
-              DateTime.parse(b['date']).compareTo(DateTime.parse(a['date'])),
-        );
-      final project = Project(
-        author: author,
-        commitDays: jsonEncode({
+        final ordered = recent.values.toList()
+          ..sort(
+            (a, b) =>
+                DateTime.parse(b['date']).compareTo(DateTime.parse(a['date'])),
+          );
+        commitDays = jsonEncode({
           'days': days.map((d) => d.toIso8601String()).toList(),
           'limited': limited,
           'recent': ordered.take(5).toList(),
           'contributors': contributors.map(
             (key, value) => MapEntry(key, value.toList()),
           ),
-        }),
+        });
+      }
+
+      final project = Project(
+        author: author,
+        commitDays: commitDays,
         repo: repo,
         branch: selectedBranch,
         isPrivate: data['private'] == true,

@@ -11,6 +11,7 @@ import '../../today/presentation/today_view_model.dart';
 import '../data/github.dart';
 import '../../../shared/spacing.dart';
 import '../../../shared/haptics.dart';
+import '../../../shared/skeleton.dart';
 
 String _message(Object e) => e is FormatException
     ? e.message
@@ -283,8 +284,9 @@ class _GitHubScreenState extends ConsumerState<GitHubScreen>
               padding: padding,
               children: [
                 title,
-                const SizedBox(height: 8),
-                const LinearProgressIndicator(),
+                const GitHubActivitySkeleton(),
+                const SizedBox(height: 16),
+                const GitHubProjectListSkeleton(),
               ],
             ),
             error: (_, _) => ListView(

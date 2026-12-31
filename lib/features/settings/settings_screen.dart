@@ -44,7 +44,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final db = ref.read(databaseProvider);
     const limit = 32 * 1024 * 1024;
     if (!restore) {
-      final bytes = (await EpochBackup.capture(db)).encode();
+      final bytes = await (await EpochBackup.capture(db)).encodeAsync();
       if (bytes.length > limit) {
         message('The backup exceeds 32 MB.');
         return;
@@ -71,7 +71,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
       bytes.add(chunk);
     }
-    final data = EpochBackup.decode(bytes.takeBytes());
+    final data = await EpochBackup.decodeAsync(bytes.takeBytes());
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,

@@ -172,7 +172,7 @@ class HabitCard extends StatelessWidget {
               const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.only(left: 6),
-                child: _HabitCalendar(
+                child: HabitCalendar(
                   history: history,
                   day: day,
                   today: today,
@@ -187,8 +187,9 @@ class HabitCard extends StatelessWidget {
   }
 }
 
-class _HabitCalendar extends StatefulWidget {
-  const _HabitCalendar({
+class HabitCalendar extends StatefulWidget {
+  const HabitCalendar({
+    super.key,
     required this.history,
     required this.day,
     required this.today,
@@ -200,7 +201,7 @@ class _HabitCalendar extends StatefulWidget {
   final ValueChanged<DateTime> onSelect;
 
   @override
-  State<_HabitCalendar> createState() => _HabitCalendarState();
+  State<HabitCalendar> createState() => _HabitCalendarState();
 }
 
 int _weekCompletionCount(Set<DateTime> completed, DateTime monday) {
@@ -211,7 +212,7 @@ int _weekCompletionCount(Set<DateTime> completed, DateTime monday) {
   return count;
 }
 
-class _HabitCalendarState extends State<_HabitCalendar> {
+class _HabitCalendarState extends State<HabitCalendar> {
   DateTime _monday(DateTime date) =>
       date.subtract(Duration(days: date.weekday - 1));
   // Match the date picker's lower bound. Pages are built only as needed.
@@ -234,7 +235,7 @@ class _HabitCalendarState extends State<_HabitCalendar> {
   }
 
   @override
-  void didUpdateWidget(covariant _HabitCalendar oldWidget) {
+  void didUpdateWidget(covariant HabitCalendar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_monday(oldWidget.day) != _monday(widget.day) &&
         _controller.hasClients) {

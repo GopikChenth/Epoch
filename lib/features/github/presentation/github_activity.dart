@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/database/app_database.dart';
+import '../../../shared/skeleton.dart';
 import '../../today/presentation/today_view_model.dart';
 import '../data/github_sync.dart';
 import '../data/contribution_calendar.dart';
@@ -17,15 +18,43 @@ class ActivityOverview extends ConsumerStatefulWidget {
 
 class _ActivityState extends ConsumerState<ActivityOverview> {
   bool branches = false;
-  @override
-  Widget build(BuildContext context) {
-    final today = widget.today;
-    final login = ref.watch(loginProvider).value;
-    final provider = login == null
-        ? null
-        : calendarProvider((login: login, today: today, branches: branches));
-    final state = provider == null ? null : ref.watch(provider);
-    final calendar = state?.value;
+  String? _cachedLogin;
+  DateTime? _cachedToday;
+  ContributionCalendar? _cachedCalendar;
+  List<Project>? _cachedItems;
+  Map<DateTime, int>? _cachedCounts;
+  CommitStreak? _cachedStreak;
+  int _cachedActive30 = 0;
+
+  bool _sameProjects(List<Project> a, List<Project> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].commitDays != b[i].commitDays || a[i].author != b[i].author) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _syncMetrics(
+    String? login,
+    DateTime today,
+    ContributionCalendar? calendar,
+  ) {
+    final sameItems =
+        login != null ||
+        (_cachedItems != null && _sameProjects(_cachedItems!, widget.items));
+    if (_cachedCounts != null &&
+        _cachedLogin == login &&
+        _cachedToday == today &&
+        identical(_cachedCalendar, calendar) &&
+        sameItems) {
+      return;
+    }
+    _cachedLogin = login;
+    _cachedToday = today;
+    _cachedCalendar = calendar;
+    _cachedItems = login == null ? widget.items : null;
     final counts = calendar?.counts ?? <DateTime, int>{};
     if (login == null) {
       for (final p in widget.items) {
@@ -34,7 +63,39 @@ class _ActivityState extends ConsumerState<ActivityOverview> {
         }
       }
     }
-    final streak = CommitStreak(counts.keys.toSet(), today);
+    _cachedCounts = counts;
+    _cachedStreak = CommitStreak(counts.keys.toSet(), today);
+    var active = 0;
+    for (final d in counts.keys) {
+      if (!d.isAfter(today) && today.difference(d).inDays < 30) active++;
+    }
+    _cachedActive30 = active;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final today = widget.today;
+    final loginState = ref.watch(loginProvider);
+    if (loginState.isLoading && !loginState.hasValue) {
+      return const GitHubActivitySkeleton();
+    }
+    final login = loginState.value;
+    final provider = login == null
+        ? null
+        : calendarProvider((login: login, today: today, branches: branches));
+    final state = provider == null ? null : ref.watch(provider);
+    final cached = login != null && state != null && !state.hasValue
+        ? ref.watch(cachedCalendarProvider((login: login, branches: branches)))
+        : null;
+    final calendar = state?.value ?? cached?.value;
+    if (login != null &&
+        calendar == null &&
+        ((state?.isLoading ?? false) || (cached?.isLoading ?? false))) {
+      return const GitHubActivitySkeleton();
+    }
+    _syncMetrics(login, today, calendar);
+    final counts = _cachedCounts!;
+    final streak = _cachedStreak!;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     Widget stat(String title, int value) => Expanded(
@@ -108,16 +169,7 @@ class _ActivityState extends ConsumerState<ActivityOverview> {
                 children: [
                   stat('Day streak', streak.current),
                   stat('Best streak', streak.best),
-                  stat(
-                    'Active · 30d',
-                    counts.keys
-                        .where(
-                          (d) =>
-                              !d.isAfter(today) &&
-                              today.difference(d).inDays < 30,
-                        )
-                        .length,
-                  ),
+                  stat('Active · 30d', _cachedActive30),
                 ],
               ),
               _Heatmap(
@@ -153,6 +205,31 @@ class _Heatmap extends StatefulWidget {
 
 class _HeatmapState extends State<_Heatmap> {
   DateTime? selected;
+  late List<Color> _palette;
+  Color? _lastSurface;
+  Color? _lastPrimary;
+  Color? _lastOnSurface;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final c = Theme.of(context).colorScheme;
+    if (_lastSurface != c.surfaceContainer ||
+        _lastPrimary != c.primary ||
+        _lastOnSurface != c.onSurface) {
+      _lastSurface = c.surfaceContainer;
+      _lastPrimary = c.primary;
+      _lastOnSurface = c.onSurface;
+      _palette = [
+        Color.alphaBlend(c.onSurface.withValues(alpha: .12), c.surfaceContainer),
+        Color.lerp(c.surfaceContainer, c.primary, .44)!,
+        Color.lerp(c.surfaceContainer, c.primary, .64)!,
+        Color.lerp(c.surfaceContainer, c.primary, .82)!,
+        c.primary,
+      ];
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -172,13 +249,7 @@ class _HeatmapState extends State<_Heatmap> {
         : '$n ${widget.branches ? "commit" : "contribution"}${n == 1 ? "" : "s"}';
     final day = selected ?? today;
     final count = widget.counts[day] ?? 0;
-    final palette = [
-      Color.alphaBlend(c.onSurface.withValues(alpha: .12), c.surfaceContainer),
-      Color.lerp(c.surfaceContainer, c.primary, .44)!,
-      Color.lerp(c.surfaceContainer, c.primary, .64)!,
-      Color.lerp(c.surfaceContainer, c.primary, .82)!,
-      c.primary,
-    ];
+    final palette = _palette;
     const pitch = 18.0;
     Widget square(int n, {bool current = false}) => Container(
       width: 14,
@@ -225,9 +296,10 @@ class _HeatmapState extends State<_Heatmap> {
               ),
             ),
             Expanded(
-              child: SizedBox(
-                height: pitch * 8,
-                child: ListView.builder(
+              child: RepaintBoundary(
+                child: SizedBox(
+                  height: pitch * 8,
+                  child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   reverse: true,
                   itemCount: weeks,
@@ -315,6 +387,7 @@ class _HeatmapState extends State<_Heatmap> {
                   },
                 ),
               ),
+            ),
             ),
           ],
         ),
@@ -426,11 +499,15 @@ class BranchDetails extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final link = ref
-        .watch(linksProvider)
-        .value
-        ?.where((l) => l.repo == project.repo && l.branch == project.branch)
-        .firstOrNull;
+    final link = ref.watch(
+      linksProvider.select(
+        (state) => state.value
+            ?.where(
+              (l) => l.repo == project.repo && l.branch == project.branch,
+            )
+            .firstOrNull,
+      ),
+    );
     final name = link == null ? null : ref.watch(_habitName(link.habit)).value;
     final login =
         link?.login ?? project.author ?? ref.watch(loginProvider).value;

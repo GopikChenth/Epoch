@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:expressive_ui_kit/expressive_ui_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/time/day.dart';
+import '../../../shared/desktop.dart';
 import '../../../shared/haptics.dart';
+import '../../analytics/presentation/analytics_sheet.dart';
 import '../../habits/presentation/habits_screen.dart';
 import '../../tasks/presentation/tasks_screen.dart';
+import '../../tasks/presentation/task_overview.dart';
 import '../../github/presentation/github_screen.dart';
 import '../../settings/settings_screen.dart';
 import '../domain/plan.dart';
@@ -66,8 +70,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      final db = ref.read(databaseProvider);
-      db.markTablesUpdated({db.projects, db.habitLogs, db.codingLinks});
+      if (Platform.isAndroid) {
+        final db = ref.read(databaseProvider);
+        db.markTablesUpdated({db.projects, db.habitLogs, db.codingLinks});
+      }
       _syncToday();
       _scheduleMidnightTick();
     }
@@ -88,7 +94,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
   void _openPage(int index) {
     _destination = index == _page ? null : index;
     if (_editor != null) _closeEditor();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    // Desktop tabs can change the viewport width when the overview appears.
+    // Go directly to the destination without laying out intervening pages.
+    if (usesSidebar(context) || MediaQuery.disableAnimationsOf(context)) {
       _pages.jumpToPage(index);
     } else {
       _pages.animateToPage(
@@ -119,12 +127,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     final effects = motion.defaultEffects;
     final duration = spatial.approximateDuration;
     final colors = Theme.of(context).colorScheme;
-    final desktop = switch (Theme.of(context).platform) {
-      TargetPlatform.windows ||
-      TargetPlatform.linux ||
-      TargetPlatform.macOS => true,
-      _ => false,
-    };
+    final desktop = usesSidebar(context);
     final wide = MediaQuery.sizeOf(context).width >= 900;
     return PopScope(
       canPop: editor == null,
@@ -175,122 +178,173 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
         body: _layout(
           desktop,
           wide,
-          Stack(
-            fit: StackFit.expand,
-            children: [
-              ExcludeFocus(
-                excluding: editor != null,
-                child: ExcludeSemantics(
-                  excluding: editor != null,
-                  child: PageView(
-                    controller: _pages,
-                    onPageChanged: (index) {
-                      if (index != _page &&
-                          (_destination == null || _destination == index)) {
-                        AppHaptics.select();
-                      }
-                      if (_destination == index) _destination = null;
-                      setState(() => _page = index);
-                    },
+          LayoutBuilder(
+            builder: (context, contentBounds) {
+              final sharedOverview =
+                  desktop &&
+                  (_page == 0 || _page == 1) &&
+                  contentBounds.maxWidth >= 760;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  Row(
                     children: [
-                      TasksScreen(
-                        day: day,
-                        today: _today,
-                        onSelect: _selectDate,
+                      Expanded(
+                        child: RepaintBoundary(
+                          child: ExcludeFocus(
+                            excluding: editor != null,
+                            child: ExcludeSemantics(
+                              excluding: editor != null,
+                              child: PageView(
+                                controller: _pages,
+                                onPageChanged: (index) {
+                                  if (index != _page &&
+                                      (_destination == null ||
+                                          _destination == index)) {
+                                    AppHaptics.select();
+                                  }
+                                  if (_destination == index) {
+                                    _destination = null;
+                                  }
+                                  setState(() => _page = index);
+                                },
+                                children: [
+                                  TasksScreen(
+                                    day: day,
+                                    today: _today,
+                                    onSelect: _selectDate,
+                                    showOverview: !sharedOverview,
+                                  ),
+                                  HabitsScreen(
+                                    day: day,
+                                    today: _today,
+                                    onSelect: _selectDate,
+                                    showOverview: !sharedOverview,
+                                  ),
+                                  GitHubScreen(today: _today),
+                                  const SettingsScreen(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                      HabitsScreen(
-                        day: day,
-                        today: _today,
-                        onSelect: _selectDate,
-                      ),
-                      GitHubScreen(today: _today),
-                      const SettingsScreen(),
+                      if (sharedOverview)
+                        SizedBox(
+                          width: (contentBounds.maxWidth * .40).clamp(
+                            340.0,
+                            460.0,
+                          ),
+                          child: RepaintBoundary(
+                            child: SafeArea(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 80),
+                                child: _page == 0
+                                    ? TaskOverview(
+                                        day: day,
+                                        today: _today,
+                                        onSelect: _selectDate,
+                                      )
+                                    : HabitOverview(
+                                        _today,
+                                        key: ValueKey(_today),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
-                ),
-              ),
-              if (editor != null)
-                ModalBarrier(
-                  color: colors.scrim.withValues(alpha: .25),
-                  dismissible: true,
-                  semanticsLabel: 'Close add window',
-                  onDismiss: _closeEditor,
-                ),
-              IgnorePointer(
-                ignoring: editor == null,
-                child: ExcludeSemantics(
-                  excluding: editor == null,
-                  child: AnimatedSwitcher(
-                    duration: reducedMotion ? Duration.zero : duration,
-                    transitionBuilder: (child, animation) {
-                      final fade = Interval(
-                        0,
-                        (effects.approximateDuration.inMicroseconds /
-                                duration.inMicroseconds)
-                            .clamp(0.0, 1.0),
-                        curve: effects.curve,
-                      );
-                      final expansion = spatial.curve;
-                      return AnimatedBuilder(
-                        animation: animation,
-                        child: child,
-                        builder: (context, child) {
-                          final closing =
-                              animation.status == AnimationStatus.reverse;
-                          final elapsed = closing
-                              ? 1 - animation.value
-                              : animation.value;
-                          final scale = closing
-                              ? 1 - expansion.transform(elapsed)
-                              : expansion.transform(elapsed);
-                          final opacity = closing
-                              ? 1 - fade.transform(elapsed)
-                              : fade.transform(elapsed);
-                          // Anchor the editor at the center of the standard 56dp FAB.
-                          const center = kFloatingActionButtonMargin + 28;
-                          final rtl =
-                              Directionality.of(context) == TextDirection.rtl;
-                          return Opacity(
-                            opacity: opacity.clamp(0.0, 1.0),
-                            child: Transform.scale(
-                              alignment: AlignmentDirectional.bottomEnd,
-                              origin: Offset(rtl ? center : -center, -center),
-                              scale: scale.clamp(0.0, double.infinity),
-                              child: child,
-                            ),
+                  if (editor != null)
+                    ModalBarrier(
+                      color: colors.scrim.withValues(alpha: .25),
+                      dismissible: true,
+                      semanticsLabel: 'Close add window',
+                      onDismiss: _closeEditor,
+                    ),
+                  IgnorePointer(
+                    ignoring: editor == null,
+                    child: ExcludeSemantics(
+                      excluding: editor == null,
+                      child: AnimatedSwitcher(
+                        duration: reducedMotion ? Duration.zero : duration,
+                        transitionBuilder: (child, animation) {
+                          final fade = Interval(
+                            0,
+                            (effects.approximateDuration.inMicroseconds /
+                                    duration.inMicroseconds)
+                                .clamp(0.0, 1.0),
+                            curve: effects.curve,
+                          );
+                          final expansion = spatial.curve;
+                          return AnimatedBuilder(
+                            animation: animation,
+                            child: child,
+                            builder: (context, child) {
+                              final closing =
+                                  animation.status == AnimationStatus.reverse;
+                              final elapsed = closing
+                                  ? 1 - animation.value
+                                  : animation.value;
+                              final scale = closing
+                                  ? 1 - expansion.transform(elapsed)
+                                  : expansion.transform(elapsed);
+                              final opacity = closing
+                                  ? 1 - fade.transform(elapsed)
+                                  : fade.transform(elapsed);
+                              // Anchor the editor at the center of the standard 56dp FAB.
+                              const center = kFloatingActionButtonMargin + 28;
+                              final rtl =
+                                  Directionality.of(context) ==
+                                  TextDirection.rtl;
+                              return Opacity(
+                                opacity: opacity.clamp(0.0, 1.0),
+                                child: Transform.scale(
+                                  alignment: AlignmentDirectional.bottomEnd,
+                                  origin: Offset(
+                                    rtl ? center : -center,
+                                    -center,
+                                  ),
+                                  scale: scale.clamp(0.0, double.infinity),
+                                  child: child,
+                                ),
+                              );
+                            },
                           );
                         },
-                      );
-                    },
-                    child: editor == null
-                        ? null
-                        : MediaQuery.removeViewInsets(
-                            context: context,
-                            removeBottom: true,
-                            child: editor.kind == null
-                                ? ProjectEditor(onClose: _closeEditor)
-                                : ItemEditor(
-                                    kind: editor.kind!,
-                                    day: editor.day,
-                                    onCancel: _closeEditor,
-                                    onSubmit: (draft) async {
-                                      if (_editor == null) return;
-                                      final planner = ref.read(plannerProvider);
-                                      _closeEditor();
-                                      await saveItemDraft(
-                                        context,
-                                        planner: planner,
+                        child: editor == null
+                            ? null
+                            : MediaQuery.removeViewInsets(
+                                context: context,
+                                removeBottom: true,
+                                child: editor.kind == null
+                                    ? ProjectEditor(onClose: _closeEditor)
+                                    : ItemEditor(
                                         kind: editor.kind!,
                                         day: editor.day,
-                                        draft: draft,
-                                      );
-                                    },
-                                  ),
-                          ),
+                                        onCancel: _closeEditor,
+                                        onSubmit: (draft) async {
+                                          if (_editor == null) return;
+                                          final planner = ref.read(
+                                            plannerProvider,
+                                          );
+                                          _closeEditor();
+                                          await saveItemDraft(
+                                            context,
+                                            planner: planner,
+                                            kind: editor.kind!,
+                                            day: editor.day,
+                                            draft: draft,
+                                          );
+                                        },
+                                      ),
+                              ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
         bottomNavigationBar: desktop
@@ -311,74 +365,63 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
   }
 
   Widget _layout(bool desktop, bool wide, Widget content) {
-    if (!desktop) return content;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final expanded = wide && !_collapsed;
     return Row(
       children: [
-        SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final count = _destinations.length + (wide ? 1 : 0);
-              final compactHeight = count * 56.0 + 8;
-              return AnimatedContainer(
+        if (desktop)
+          SafeArea(
+            child: RepaintBoundary(
+              child: AnimatedContainer(
                 key: const ValueKey('desktop-sidebar'),
                 duration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
                     : const Duration(milliseconds: 240),
                 curve: Curves.easeInOutCubic,
-                width: expanded ? 220 : 64,
-                height: expanded ? constraints.maxHeight : compactHeight,
-                margin: EdgeInsets.only(left: expanded ? 0 : 8),
+                width: expanded ? 220 : 72,
                 clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: expanded
-                      ? colors.surfaceContainerLow
-                      : colors.surfaceContainer,
-                  borderRadius: BorderRadius.circular(expanded ? 0 : 32),
-                ),
+                decoration: BoxDecoration(color: colors.surfaceContainerLow),
                 child: Material(
                   type: MaterialType.transparency,
                   child: OverflowBox(
                     alignment: AlignmentDirectional.topStart,
-                    minWidth: expanded ? 220 : 64,
-                    maxWidth: expanded ? 220 : 64,
+                    minWidth: expanded ? 220 : 72,
+                    maxWidth: expanded ? 220 : 72,
                     child: ListView(
-                      padding: expanded
-                          ? const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 16,
-                            )
-                          : const EdgeInsets.all(8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 16,
+                      ),
                       children: [
-                        if (wide)
-                          Padding(
-                            padding: EdgeInsets.only(bottom: expanded ? 24 : 8),
-                            child: Row(
-                              children: [
-                                SizedBox.square(
-                                  dimension: 48,
-                                  child: IconButton(
-                                    tooltip: expanded
-                                        ? 'Collapse sidebar'
-                                        : 'Expand sidebar',
-                                    onPressed: () => setState(
-                                      () => _collapsed = !_collapsed,
-                                    ),
-                                    icon: const Icon(Icons.menu_rounded),
-                                  ),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: Row(
+                            children: [
+                              SizedBox.square(
+                                dimension: 48,
+                                child: wide
+                                    ? IconButton(
+                                        tooltip: expanded
+                                            ? 'Collapse sidebar'
+                                            : 'Expand sidebar',
+                                        onPressed: () => setState(
+                                          () => _collapsed = !_collapsed,
+                                        ),
+                                        icon: const Icon(Icons.menu_rounded),
+                                      )
+                                    : null,
+                              ),
+                              if (expanded) ...[
+                                const SizedBox(width: 12),
+                                Text(
+                                  'Epoch',
+                                  style: theme.textTheme.titleLarge,
                                 ),
-                                if (expanded) ...[
-                                  const SizedBox(width: 12),
-                                  Text(
-                                    'Epoch',
-                                    style: theme.textTheme.titleLarge,
-                                  ),
-                                ],
                               ],
-                            ),
+                            ],
                           ),
+                        ),
                         for (final (index, item) in _destinations.indexed)
                           Padding(
                             padding: EdgeInsets.only(
@@ -386,6 +429,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                             ),
                             child: expanded
                                 ? ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    minTileHeight: 48,
+                                    visualDensity: VisualDensity.standard,
                                     selected: _page == index,
                                     selectedColor: colors.onSecondaryContainer,
                                     selectedTileColor:
@@ -417,11 +465,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                     ),
                   ),
                 ),
-              );
-            },
+              ),
+            ),
           ),
-        ),
-        Expanded(child: content),
+        Expanded(key: const ValueKey('planner-content'), child: content),
       ],
     );
   }

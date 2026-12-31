@@ -168,15 +168,17 @@ class _AccountState extends ConsumerState<GitHubAccount> {
 
   Future<void> disconnect() async {
     if (Platform.isAndroid) await setSync(false);
-    for (final key in (await vault.readAll()).keys) {
-      if (key.startsWith('private.') ||
+    final keysToDelete = (await vault.readAll()).keys.where(
+      (key) =>
+          key.startsWith('private.') ||
           key.startsWith('calendar.') ||
           key == credentialsKey ||
           key == 'github.token' ||
-          key == 'github.login') {
-        await vault.delete(key: key);
-      }
-    }
+          key == 'github.login',
+    );
+    await Future.wait([
+      for (final key in keysToDelete) vault.delete(key: key),
+    ]);
     if (!mounted) return;
     ref.read(sessionTokensProvider).clear();
     ref.invalidate(githubClientProvider);

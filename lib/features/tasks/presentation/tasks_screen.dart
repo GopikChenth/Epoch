@@ -9,10 +9,12 @@ class TasksScreen extends StatefulWidget {
     required this.day,
     required this.today,
     required this.onSelect,
+    this.showOverview = true,
   });
 
   final DateTime day, today;
   final ValueChanged<DateTime> onSelect;
+  final bool showOverview;
 
   @override
   State<TasksScreen> createState() => _TasksScreenState();
@@ -27,6 +29,7 @@ class _TasksScreenState extends State<TasksScreen>
   Widget build(BuildContext context) {
     super.build(context);
     return PlannerPage(
+      showOverview: widget.showOverview,
       kind: Kind.task,
       day: widget.day,
       today: widget.today,
