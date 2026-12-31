@@ -9,6 +9,7 @@ import '../today/presentation/today_view_model.dart';
 import 'backup.dart';
 import 'preferences.dart';
 import 'scheduled_backups.dart';
+import 'windows_startup_tile.dart';
 import '../github/data/github_sync.dart';
 import '../../platform/reminders.dart';
 import '../today/presentation/global_search.dart';
@@ -344,6 +345,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ]),
                 const SizedBox(height: 20),
+                if (Platform.isWindows) ...[
+                  group('Windows', const [WindowsStartupTile()]),
+                  const SizedBox(height: 20),
+                ],
                 group('Habit tracking', [
                   ListTile(
                     leading: const Icon(Icons.search),
