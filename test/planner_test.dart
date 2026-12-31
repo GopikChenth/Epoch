@@ -5,6 +5,7 @@ import 'package:epoch/features/github/data/github_sync.dart';
 import 'package:epoch/app/epoch_app.dart';
 import 'package:epoch/features/habits/domain/habit_history.dart';
 import 'package:epoch/features/habits/presentation/habit_card.dart';
+import 'package:epoch/features/habits/presentation/habits_screen.dart';
 import 'package:epoch/shared/time/day.dart';
 import 'package:drift/native.dart';
 import 'package:epoch/data/database/app_database.dart';
@@ -243,6 +244,38 @@ void main() {
     await planner.check(finished, wednesday, amount: 0);
     expect((await read(wednesday)).done, isFalse);
   });
+  testWidgets('January 1 cannot redirect a December 31 check-in', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final planner = LocalPlanner(db);
+    final today = calendarDay(DateTime(2026, 12, 31, 23, 48));
+    await planner.save(Kind.habit, today, 'Read');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [plannerProvider.overrideWithValue(planner)],
+        child: MaterialApp(home: HabitsScreen(today: today)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find
+          .descendant(of: find.byType(HabitCalendar), matching: find.text('1'))
+          .hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('You can only log today or an earlier day.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Complete Read'));
+    await tester.pumpAndSettle();
+    final log = await db.select(db.habitLogs).getSingle();
+    expect(log.day.toUtc(), DateTime.utc(2026, 12, 31));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('habit calendar toggles past days without changing today', (
     tester,
   ) async {
@@ -456,6 +489,19 @@ void main() {
       await tester.tap(find.byTooltip('Next day'));
       await tester.pumpAndSettle();
       expect(find.text('0 of 1 completed'), findsOneWidget);
+      expect(find.text('Review agenda'), findsOneWidget);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Habits'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          const DefaultMaterialLocalizations().formatFullDate(
+            tomorrow.subtract(const Duration(days: 1)),
+          ),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Tasks'));
+      await tester.pumpAndSettle();
       expect(find.text('Review agenda'), findsOneWidget);
       await tester.tap(find.byTooltip('Previous day'));
       await tester.pumpAndSettle();

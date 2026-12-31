@@ -28,7 +28,7 @@ class PlannerPage extends ConsumerStatefulWidget {
     required this.kind,
     required this.day,
     required this.today,
-    required this.select,
+    this.select,
     required this.buildSliver,
     this.headerCard,
     this.showOverview = true,
@@ -36,7 +36,7 @@ class PlannerPage extends ConsumerStatefulWidget {
 
   final Kind kind;
   final DateTime day, today;
-  final ValueChanged<DateTime> select;
+  final ValueChanged<DateTime>? select;
   final PlannerListBuilder buildSliver;
   final Widget? headerCard;
   final bool showOverview;
@@ -48,7 +48,7 @@ class PlannerPage extends ConsumerStatefulWidget {
 class _PlannerPageState extends ConsumerState<PlannerPage> {
   DateTime get day => widget.day;
   DateTime get today => widget.today;
-  void select(DateTime date) => widget.select(date);
+  void select(DateTime date) => widget.select?.call(date);
 
   Future<void> write(
     Future<void> Function(Planner) operation, {
@@ -81,7 +81,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
   );
 
   Future<void> toggle(Item item, [DateTime? selected]) async {
-    final date = selected ?? day;
+    final date = selected ?? (item.kind == Kind.habit ? today : day);
+    if (item.kind == Kind.habit && date.isAfter(today)) return;
     final history = item.history;
     final goal = history?.options.target;
     if (history == null || goal == null) {

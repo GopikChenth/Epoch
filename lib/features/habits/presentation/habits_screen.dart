@@ -9,14 +9,11 @@ import '../../../shared/spacing.dart';
 class HabitsScreen extends StatefulWidget {
   const HabitsScreen({
     super.key,
-    required this.day,
     required this.today,
-    required this.onSelect,
     this.showOverview = true,
   });
 
-  final DateTime day, today;
-  final ValueChanged<DateTime> onSelect;
+  final DateTime today;
   final bool showOverview;
 
   @override
@@ -31,9 +28,8 @@ class _HabitsScreenState extends State<HabitsScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final day = widget.day;
     final today = widget.today;
-    final onSelect = widget.onSelect;
+    final day = today;
     return ListenableBuilder(
       listenable: preferences.gymListenable,
       builder: (context, _) => PlannerPage(
@@ -44,7 +40,6 @@ class _HabitsScreenState extends State<HabitsScreen>
         kind: Kind.habit,
         day: day,
         today: today,
-        select: onSelect,
         buildSliver:
             (
               items, {
@@ -66,9 +61,18 @@ class _HabitsScreenState extends State<HabitsScreen>
                   today: today,
                   onSelect: (date) async {
                     final history = item.history!;
-                    if (!date.isAfter(today) &&
-                        (history.completed.contains(date) ||
-                            history.amounts.containsKey(date))) {
+                    if (date.isAfter(today)) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'You can only log today or an earlier day.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                    if (history.completed.contains(date) ||
+                        history.amounts.containsKey(date)) {
                       onToggle(item, date);
                       return;
                     }
@@ -76,10 +80,6 @@ class _HabitsScreenState extends State<HabitsScreen>
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Scheduled rest day')),
                       );
-                      return;
-                    }
-                    if (date.isAfter(today)) {
-                      onSelect(date);
                       return;
                     }
                     if (!date.isBefore(history.firstDay)) {

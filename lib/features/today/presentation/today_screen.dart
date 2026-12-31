@@ -39,7 +39,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
   ({Kind? kind, DateTime day})? _editor;
   final _pages = PageController(initialPage: 1);
   DateTime _today = calendarDay(DateTime.now());
-  DateTime? _selected;
+  DateTime? _selectedTaskDay;
   Timer? _clock;
   static const shortcuts = MethodChannel('epoch/quick');
   Future<void> handleShortcut() async {
@@ -63,7 +63,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     AppHaptics.select();
     _pages.jumpToPage(index);
     setState(() {
-      _selected = null;
+      if (index == 0) _selectedTaskDay = null;
       _editor = (
         kind: index == 0
             ? Kind.task
@@ -124,7 +124,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
   void _syncToday() {
     final now = calendarDay(DateTime.now());
     if (now != _today) {
-      setState(() => _today = now);
+      setState(() {
+        _today = now;
+        if (_selectedTaskDay == now) _selectedTaskDay = null;
+      });
     }
   }
 
@@ -162,8 +165,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     super.dispose();
   }
 
-  void _selectDate(DateTime date) =>
-      setState(() => _selected = date == _today ? null : date);
+  void _selectTaskDay(DateTime date) =>
+      setState(() => _selectedTaskDay = date == _today ? null : date);
 
   int? _destination;
   void _openPage(int index) {
@@ -189,7 +192,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
 
   @override
   Widget build(BuildContext context) {
-    final day = _selected ?? _today;
+    final taskDay = _selectedTaskDay ?? _today;
+    final day = _page == 0 ? taskDay : _today;
     final kind = switch (_page) {
       0 => Kind.task,
       1 => Kind.habit,
@@ -306,15 +310,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                                     },
                                     children: [
                                       TasksScreen(
-                                        day: day,
+                                        day: taskDay,
                                         today: _today,
-                                        onSelect: _selectDate,
+                                        onSelect: _selectTaskDay,
                                         showOverview: !sharedOverview,
                                       ),
                                       HabitsScreen(
-                                        day: day,
                                         today: _today,
-                                        onSelect: _selectDate,
                                         showOverview: !sharedOverview,
                                       ),
                                       GitHubScreen(today: _today),
@@ -339,7 +341,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                                         ? TaskOverview(
                                             day: day,
                                             today: _today,
-                                            onSelect: _selectDate,
+                                            onSelect: _selectTaskDay,
                                           )
                                         : HabitOverview(
                                             _today,
