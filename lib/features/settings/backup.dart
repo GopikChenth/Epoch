@@ -155,6 +155,13 @@ class EpochBackup {
     final plannedDays = <String>{};
     for (final p in plans ?? const <GymPlan>[]) {
       final names = (jsonDecode(p.exercises) as List).cast<String>();
+      final marks = Map<String, bool>.from(jsonDecode(p.exerciseMarks ?? '{}'));
+      require(
+        names
+            .map((n) => n.trim().toLowerCase())
+            .toSet()
+            .containsAll(marks.keys),
+      );
       require(
         p.routineId > 0 &&
             p.name.trim().isNotEmpty &&

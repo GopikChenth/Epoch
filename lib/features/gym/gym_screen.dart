@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../shared/undo.dart';
 import 'dart:convert';
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter/material.dart';
@@ -43,6 +44,69 @@ String _summary(List<GymSet> sets) {
   if (sets.isEmpty) return 'Log a workout';
   final count = sets.map((s) => s.exercise.toLowerCase()).toSet().length;
   return "$count exercise${count == 1 ? '' : 's'} · ${sets.length} set${sets.length == 1 ? '' : 's'}";
+}
+
+class _ExerciseRow extends ConsumerWidget {
+  const _ExerciseRow(
+    this.progress,
+    this.name, {
+    required this.future,
+    this.onLog,
+  });
+  final GymProgress progress;
+  final String name;
+  final bool future;
+  final VoidCallback? onLog;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final checked = progress.checked(name);
+    Future<void> toggle() async {
+      try {
+        await markExercise(
+          ref.read(databaseProvider),
+          progress.plan,
+          name,
+          !checked,
+        );
+        AppHaptics.select();
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not update exercise. Try again.'),
+            ),
+          );
+        }
+      }
+    }
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      minTileHeight: 48,
+      horizontalTitleGap: 4,
+      leading: Checkbox(
+        semanticLabel: name,
+        value: checked,
+        onChanged: future ? null : (_) => toggle(),
+      ),
+      title: Text(
+        name,
+        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+          decoration: checked ? TextDecoration.lineThrough : null,
+        ),
+      ),
+      enabled: !future,
+      onTap: future ? null : toggle,
+      trailing: onLog == null || future
+          ? null
+          : IconButton(
+              tooltip: 'Log set for $name',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: onLog,
+            ),
+    );
+  }
 }
 
 class GymCard extends ConsumerWidget {
@@ -110,8 +174,11 @@ class GymCard extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
+          if (progress != null)
+            for (final name in progress.exercises)
+              _ExerciseRow(progress, name, future: day.isAfter(today)),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
             child: HabitCalendar(
               day: day,
               today: today,
@@ -217,6 +284,11 @@ class _GymScreenState extends ConsumerState<GymScreen> {
     if (mounted && ok == true) {
       await write((db) async {
         await db.delete(db.gymRoutines).delete(routine);
+        if (mounted) {
+          offerUndo(context, 'Routine deleted', () async {
+            await db.into(db.gymRoutines).insert(routine);
+          });
+        }
       });
     }
   }
@@ -256,7 +328,7 @@ class _GymScreenState extends ConsumerState<GymScreen> {
     );
     if (result == null || !mounted) return;
     await write((db) async {
-      await db.into(db.gymSets).insert(result);
+      await recordGymSet(db, result);
       if (mounted && day == widget.today) ref.read(_rest.notifier).start();
     });
   }
@@ -426,22 +498,11 @@ class _GymScreenState extends ConsumerState<GymScreen> {
                                   ),
                                 ),
                                 for (final name in progress.exercises)
-                                  ListTile(
-                                    leading: Icon(
-                                      progress.logged(name)
-                                          ? Icons.check_circle
-                                          : Icons.radio_button_unchecked,
-                                      color: progress.logged(name)
-                                          ? theme.colorScheme.primary
-                                          : null,
-                                    ),
-                                    title: Text(name),
-                                    trailing: future
-                                        ? null
-                                        : const Icon(Icons.add_circle_outline),
-                                    onTap: future
-                                        ? null
-                                        : () => log(exercise: name),
+                                  _ExerciseRow(
+                                    progress,
+                                    name,
+                                    future: future,
+                                    onLog: () => log(exercise: name),
                                   ),
                               ],
                             ),
@@ -523,6 +584,17 @@ class _GymScreenState extends ConsumerState<GymScreen> {
                                     if (mounted && remove == true) {
                                       await write((db) async {
                                         await db.delete(db.gymSets).delete(row);
+                                        if (context.mounted) {
+                                          offerUndo(
+                                            context,
+                                            'Set removed',
+                                            () async {
+                                              await db
+                                                  .into(db.gymSets)
+                                                  .insert(row);
+                                            },
+                                          );
+                                        }
                                       });
                                     }
                                   },

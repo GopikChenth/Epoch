@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:drift/drift.dart' hide Column;
 import 'package:epoch/data/database/app_database.dart';
 import 'package:epoch/features/gym/gym_screen.dart';
 import 'package:epoch/features/gym/gym_progress.dart';
@@ -71,10 +72,34 @@ void main() {
       final history = container.read(gymHistoryProvider(today))!;
       expect(history.completed, {today});
       expect(HabitAnalytics([history], yesterday, today, today).total, 1);
+      await tester.ensureVisible(find.text('Curl'));
+      await tester.tap(find.text('Curl'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pull · 1/2 exercises'), findsOneWidget);
+      expect(find.text('0/1'), findsOneWidget);
+      expect(await db.select(db.gymSets).get(), hasLength(4));
+      await tester.tap(find.text('Curl'));
+      await tester.pumpAndSettle();
+      expect(find.text('1/1'), findsOneWidget);
+      await tester.tap(find.text('Curl'));
+      await tester.pumpAndSettle();
+      await recordGymSet(
+        db,
+        GymSetsCompanion.insert(
+          day: gymDate(today),
+          exercise: 'Curl',
+          kg: 5,
+          reps: 8,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1/1'), findsOneWidget);
       await db.delete(db.gymRoutines).go();
       await tester.pumpAndSettle();
       expect(find.text('1/1'), findsOneWidget);
-      await (db.delete(db.gymSets)..where((s) => s.id.equals(id))).go();
+      await (db.delete(
+        db.gymSets,
+      )..where((s) => s.id.isBiggerOrEqualValue(id))).go();
       await tester.pumpAndSettle();
       expect(find.text('0/1'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
@@ -170,6 +195,13 @@ void main() {
     await tap('Squat');
     await tap('Save routine');
     await tap('Squat');
+    expect(find.text('Routine complete'), findsOneWidget);
+    expect(await db.select(db.gymSets).get(), hasLength(1));
+    await tap('Squat');
+    expect(find.text('0/1 exercises'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Log set for Squat'));
+    await tester.tap(find.byTooltip('Log set for Squat'));
+    await tester.pumpAndSettle();
     expect(find.text('Last workout · 50 kg × 8'), findsOneWidget);
     await tap('Save set');
     expect(find.text('50 kg × 8'), findsOneWidget);
@@ -209,6 +241,12 @@ void main() {
       DateTime.utc(2026, 1, 1),
       await db.select(db.gymRoutines).getSingle(),
     );
+    await markExercise(
+      db,
+      await db.select(db.gymPlans).getSingle(),
+      'Row',
+      false,
+    );
     final backup = EpochBackup.decode((await EpochBackup.capture(db)).encode());
     await db.delete(db.gymPlans).go();
     await db.delete(db.gymRoutines).go();
@@ -216,6 +254,10 @@ void main() {
     await backup.replaceData(db);
     expect((await db.select(db.gymRoutines).getSingle()).name, 'Pull');
     expect((await db.select(db.gymPlans).getSingle()).day, '2026-01-01');
+    expect(
+      (await db.select(db.gymPlans).getSingle()).exerciseMarks,
+      '{"row":false}',
+    );
     expect((await db.select(db.gymSets).getSingle()).kg, 22.5);
   });
 }
