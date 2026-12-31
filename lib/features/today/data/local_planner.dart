@@ -91,36 +91,33 @@ class LocalPlanner implements Planner {
     }
   }
 
-  Stream<List<_HabitRecord>> _watchHabitRecords() =>
-      Stream.multi((controller) {
-        _activeHabitListeners++;
-        final sub = _habitBroadcast.stream.listen(
-          controller.add,
-          onError: controller.addError,
-        );
-        if (_hasCachedHabits) {
-          controller.add(_cachedHabits);
-        }
-        if (_habitUpdatesSub == null) {
-          _habitUpdatesSub = db
-              .tableUpdates(
-                TableUpdateQuery.onAllTables({db.habits, db.habitLogs}),
-              )
-              .listen((_) => _refreshHabits());
-          _refreshHabits();
-        }
-        controller.onCancel = () {
-          sub.cancel();
-          _activeHabitListeners--;
-          if (_activeHabitListeners == 0) {
-            final updates = _habitUpdatesSub;
-            _habitUpdatesSub = null;
-            _hasCachedHabits = false;
-            _cachedHabits = const [];
-            updates?.cancel();
-          }
-        };
-      });
+  Stream<List<_HabitRecord>> _watchHabitRecords() => Stream.multi((controller) {
+    _activeHabitListeners++;
+    final sub = _habitBroadcast.stream.listen(
+      controller.add,
+      onError: controller.addError,
+    );
+    if (_hasCachedHabits) {
+      controller.add(_cachedHabits);
+    }
+    if (_habitUpdatesSub == null) {
+      _habitUpdatesSub = db
+          .tableUpdates(TableUpdateQuery.onAllTables({db.habits, db.habitLogs}))
+          .listen((_) => _refreshHabits());
+      _refreshHabits();
+    }
+    controller.onCancel = () {
+      sub.cancel();
+      _activeHabitListeners--;
+      if (_activeHabitListeners == 0) {
+        final updates = _habitUpdatesSub;
+        _habitUpdatesSub = null;
+        _hasCachedHabits = false;
+        _cachedHabits = const [];
+        updates?.cancel();
+      }
+    };
+  });
 
   @override
   Stream<List<HabitHistory>> watchHabits(DateTime today) {
@@ -350,13 +347,46 @@ class LocalPlanner implements Planner {
   }
 
   @override
-  Future<void> remove(Item item) async {
+  Future<Future<void> Function()> remove(Item item) async {
     if (item.kind == Kind.task) {
-      await (db.delete(db.tasks)..where((t) => t.id.equals(item.id))).go();
+      final task = await db.transaction(() async {
+        final task = await (db.select(
+          db.tasks,
+        )..where((t) => t.id.equals(item.id))).getSingle();
+        await db.delete(db.tasks).delete(task);
+        return task;
+      });
       await Reminders.task(item.id, null);
-    } else {
-      await (db.delete(db.habits)..where((h) => h.id.equals(item.id))).go();
-      if (item.history!.options.reminder) await Reminders.update(item.id, null);
+      return () async {
+        await db.into(db.tasks).insert(task);
+        if (!task.done && task.reminderMinutes != null) {
+          await Reminders.task(task.id, task);
+        }
+      };
     }
+    final (habit, logs, links) = await db.transaction(() async {
+      final habit = await (db.select(
+        db.habits,
+      )..where((h) => h.id.equals(item.id))).getSingle();
+      final logs = await (db.select(
+        db.habitLogs,
+      )..where((l) => l.habit.equals(item.id))).get();
+      final links = await (db.select(
+        db.codingLinks,
+      )..where((l) => l.habit.equals(item.id))).get();
+      await db.delete(db.habits).delete(habit);
+      return (habit, logs, links);
+    });
+    if (habit.reminder) await Reminders.update(habit.id, null);
+    return () async {
+      await db.transaction(() async {
+        await db.into(db.habits).insert(habit);
+        await db.batch((b) {
+          b.insertAll(db.habitLogs, logs);
+          b.insertAll(db.codingLinks, links, mode: InsertMode.insertOrIgnore);
+        });
+      });
+      if (habit.reminder) await Reminders.update(habit.id, habit);
+    };
   }
 }

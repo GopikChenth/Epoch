@@ -26,5 +26,5 @@ abstract interface class Planner {
     Map<DateTime, Recovery?> recovery = const {},
   });
   Future<void> check(Item item, DateTime day, {double? amount});
-  Future<void> remove(Item item);
+  Future<Future<void> Function()> remove(Item item);
 }
