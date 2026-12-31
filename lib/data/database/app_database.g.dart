@@ -1271,6 +1271,20 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $ProjectsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _archivedMeta = const VerificationMeta(
+    'archived',
+  );
+  @override
+  late final GeneratedColumn<bool> archived = GeneratedColumn<bool>(
+    'archived',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("archived" IN (0, 1))',
+    ),
+  );
   static const VerificationMeta _isPrivateMeta = const VerificationMeta(
     'isPrivate',
   );
@@ -1366,6 +1380,7 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
   );
   @override
   List<GeneratedColumn> get $columns => [
+    archived,
     isPrivate,
     author,
     commitDays,
@@ -1388,6 +1403,12 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('archived')) {
+      context.handle(
+        _archivedMeta,
+        archived.isAcceptableOrUnknown(data['archived']!, _archivedMeta),
+      );
+    }
     if (data.containsKey('is_private')) {
       context.handle(
         _isPrivateMeta,
@@ -1461,6 +1482,10 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
   Project map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return Project(
+      archived: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}archived'],
+      ),
       isPrivate: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_private'],
@@ -1507,6 +1532,7 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
 }
 
 class Project extends DataClass implements Insertable<Project> {
+  final bool? archived;
   final bool isPrivate;
   final String? author;
   final String? commitDays;
@@ -1517,6 +1543,7 @@ class Project extends DataClass implements Insertable<Project> {
   final DateTime? pushed;
   final DateTime refreshed;
   const Project({
+    this.archived,
     required this.isPrivate,
     this.author,
     this.commitDays,
@@ -1530,6 +1557,9 @@ class Project extends DataClass implements Insertable<Project> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (!nullToAbsent || archived != null) {
+      map['archived'] = Variable<bool>(archived);
+    }
     map['is_private'] = Variable<bool>(isPrivate);
     if (!nullToAbsent || author != null) {
       map['author'] = Variable<String>(author);
@@ -1550,6 +1580,9 @@ class Project extends DataClass implements Insertable<Project> {
 
   ProjectsCompanion toCompanion(bool nullToAbsent) {
     return ProjectsCompanion(
+      archived: archived == null && nullToAbsent
+          ? const Value.absent()
+          : Value(archived),
       isPrivate: Value(isPrivate),
       author: author == null && nullToAbsent
           ? const Value.absent()
@@ -1574,6 +1607,7 @@ class Project extends DataClass implements Insertable<Project> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return Project(
+      archived: serializer.fromJson<bool?>(json['archived']),
       isPrivate: serializer.fromJson<bool>(json['isPrivate']),
       author: serializer.fromJson<String?>(json['author']),
       commitDays: serializer.fromJson<String?>(json['commitDays']),
@@ -1589,6 +1623,7 @@ class Project extends DataClass implements Insertable<Project> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'archived': serializer.toJson<bool?>(archived),
       'isPrivate': serializer.toJson<bool>(isPrivate),
       'author': serializer.toJson<String?>(author),
       'commitDays': serializer.toJson<String?>(commitDays),
@@ -1602,6 +1637,7 @@ class Project extends DataClass implements Insertable<Project> {
   }
 
   Project copyWith({
+    Value<bool?> archived = const Value.absent(),
     bool? isPrivate,
     Value<String?> author = const Value.absent(),
     Value<String?> commitDays = const Value.absent(),
@@ -1612,6 +1648,7 @@ class Project extends DataClass implements Insertable<Project> {
     Value<DateTime?> pushed = const Value.absent(),
     DateTime? refreshed,
   }) => Project(
+    archived: archived.present ? archived.value : this.archived,
     isPrivate: isPrivate ?? this.isPrivate,
     author: author.present ? author.value : this.author,
     commitDays: commitDays.present ? commitDays.value : this.commitDays,
@@ -1624,6 +1661,7 @@ class Project extends DataClass implements Insertable<Project> {
   );
   Project copyWithCompanion(ProjectsCompanion data) {
     return Project(
+      archived: data.archived.present ? data.archived.value : this.archived,
       isPrivate: data.isPrivate.present ? data.isPrivate.value : this.isPrivate,
       author: data.author.present ? data.author.value : this.author,
       commitDays: data.commitDays.present
@@ -1641,6 +1679,7 @@ class Project extends DataClass implements Insertable<Project> {
   @override
   String toString() {
     return (StringBuffer('Project(')
+          ..write('archived: $archived, ')
           ..write('isPrivate: $isPrivate, ')
           ..write('author: $author, ')
           ..write('commitDays: $commitDays, ')
@@ -1656,6 +1695,7 @@ class Project extends DataClass implements Insertable<Project> {
 
   @override
   int get hashCode => Object.hash(
+    archived,
     isPrivate,
     author,
     commitDays,
@@ -1670,6 +1710,7 @@ class Project extends DataClass implements Insertable<Project> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Project &&
+          other.archived == this.archived &&
           other.isPrivate == this.isPrivate &&
           other.author == this.author &&
           other.commitDays == this.commitDays &&
@@ -1682,6 +1723,7 @@ class Project extends DataClass implements Insertable<Project> {
 }
 
 class ProjectsCompanion extends UpdateCompanion<Project> {
+  final Value<bool?> archived;
   final Value<bool> isPrivate;
   final Value<String?> author;
   final Value<String?> commitDays;
@@ -1693,6 +1735,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
   final Value<DateTime> refreshed;
   final Value<int> rowid;
   const ProjectsCompanion({
+    this.archived = const Value.absent(),
     this.isPrivate = const Value.absent(),
     this.author = const Value.absent(),
     this.commitDays = const Value.absent(),
@@ -1705,6 +1748,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     this.rowid = const Value.absent(),
   });
   ProjectsCompanion.insert({
+    this.archived = const Value.absent(),
     this.isPrivate = const Value.absent(),
     this.author = const Value.absent(),
     this.commitDays = const Value.absent(),
@@ -1721,6 +1765,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
        openItems = Value(openItems),
        refreshed = Value(refreshed);
   static Insertable<Project> custom({
+    Expression<bool>? archived,
     Expression<bool>? isPrivate,
     Expression<String>? author,
     Expression<String>? commitDays,
@@ -1733,6 +1778,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (archived != null) 'archived': archived,
       if (isPrivate != null) 'is_private': isPrivate,
       if (author != null) 'author': author,
       if (commitDays != null) 'commit_days': commitDays,
@@ -1747,6 +1793,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
   }
 
   ProjectsCompanion copyWith({
+    Value<bool?>? archived,
     Value<bool>? isPrivate,
     Value<String?>? author,
     Value<String?>? commitDays,
@@ -1759,6 +1806,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     Value<int>? rowid,
   }) {
     return ProjectsCompanion(
+      archived: archived ?? this.archived,
       isPrivate: isPrivate ?? this.isPrivate,
       author: author ?? this.author,
       commitDays: commitDays ?? this.commitDays,
@@ -1775,6 +1823,9 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (archived.present) {
+      map['archived'] = Variable<bool>(archived.value);
+    }
     if (isPrivate.present) {
       map['is_private'] = Variable<bool>(isPrivate.value);
     }
@@ -1811,6 +1862,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
   @override
   String toString() {
     return (StringBuffer('ProjectsCompanion(')
+          ..write('archived: $archived, ')
           ..write('isPrivate: $isPrivate, ')
           ..write('author: $author, ')
           ..write('commitDays: $commitDays, ')
@@ -2820,6 +2872,17 @@ class $GymPlansTable extends GymPlans with TableInfo<$GymPlansTable, GymPlan> {
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $GymPlansTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _exerciseMarksMeta = const VerificationMeta(
+    'exerciseMarks',
+  );
+  @override
+  late final GeneratedColumn<String> exerciseMarks = GeneratedColumn<String>(
+    'exercise_marks',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _dayMeta = const VerificationMeta('day');
   @override
   late final GeneratedColumn<String> day = GeneratedColumn<String>(
@@ -2861,7 +2924,13 @@ class $GymPlansTable extends GymPlans with TableInfo<$GymPlansTable, GymPlan> {
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [day, routineId, name, exercises];
+  List<GeneratedColumn> get $columns => [
+    exerciseMarks,
+    day,
+    routineId,
+    name,
+    exercises,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2874,6 +2943,15 @@ class $GymPlansTable extends GymPlans with TableInfo<$GymPlansTable, GymPlan> {
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('exercise_marks')) {
+      context.handle(
+        _exerciseMarksMeta,
+        exerciseMarks.isAcceptableOrUnknown(
+          data['exercise_marks']!,
+          _exerciseMarksMeta,
+        ),
+      );
+    }
     if (data.containsKey('day')) {
       context.handle(
         _dayMeta,
@@ -2915,6 +2993,10 @@ class $GymPlansTable extends GymPlans with TableInfo<$GymPlansTable, GymPlan> {
   GymPlan map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return GymPlan(
+      exerciseMarks: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exercise_marks'],
+      ),
       day: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}day'],
@@ -2941,11 +3023,13 @@ class $GymPlansTable extends GymPlans with TableInfo<$GymPlansTable, GymPlan> {
 }
 
 class GymPlan extends DataClass implements Insertable<GymPlan> {
+  final String? exerciseMarks;
   final String day;
   final int routineId;
   final String name;
   final String exercises;
   const GymPlan({
+    this.exerciseMarks,
     required this.day,
     required this.routineId,
     required this.name,
@@ -2954,6 +3038,9 @@ class GymPlan extends DataClass implements Insertable<GymPlan> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (!nullToAbsent || exerciseMarks != null) {
+      map['exercise_marks'] = Variable<String>(exerciseMarks);
+    }
     map['day'] = Variable<String>(day);
     map['routine_id'] = Variable<int>(routineId);
     map['name'] = Variable<String>(name);
@@ -2963,6 +3050,9 @@ class GymPlan extends DataClass implements Insertable<GymPlan> {
 
   GymPlansCompanion toCompanion(bool nullToAbsent) {
     return GymPlansCompanion(
+      exerciseMarks: exerciseMarks == null && nullToAbsent
+          ? const Value.absent()
+          : Value(exerciseMarks),
       day: Value(day),
       routineId: Value(routineId),
       name: Value(name),
@@ -2976,6 +3066,7 @@ class GymPlan extends DataClass implements Insertable<GymPlan> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return GymPlan(
+      exerciseMarks: serializer.fromJson<String?>(json['exerciseMarks']),
       day: serializer.fromJson<String>(json['day']),
       routineId: serializer.fromJson<int>(json['routineId']),
       name: serializer.fromJson<String>(json['name']),
@@ -2986,6 +3077,7 @@ class GymPlan extends DataClass implements Insertable<GymPlan> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'exerciseMarks': serializer.toJson<String?>(exerciseMarks),
       'day': serializer.toJson<String>(day),
       'routineId': serializer.toJson<int>(routineId),
       'name': serializer.toJson<String>(name),
@@ -2994,11 +3086,15 @@ class GymPlan extends DataClass implements Insertable<GymPlan> {
   }
 
   GymPlan copyWith({
+    Value<String?> exerciseMarks = const Value.absent(),
     String? day,
     int? routineId,
     String? name,
     String? exercises,
   }) => GymPlan(
+    exerciseMarks: exerciseMarks.present
+        ? exerciseMarks.value
+        : this.exerciseMarks,
     day: day ?? this.day,
     routineId: routineId ?? this.routineId,
     name: name ?? this.name,
@@ -3006,6 +3102,9 @@ class GymPlan extends DataClass implements Insertable<GymPlan> {
   );
   GymPlan copyWithCompanion(GymPlansCompanion data) {
     return GymPlan(
+      exerciseMarks: data.exerciseMarks.present
+          ? data.exerciseMarks.value
+          : this.exerciseMarks,
       day: data.day.present ? data.day.value : this.day,
       routineId: data.routineId.present ? data.routineId.value : this.routineId,
       name: data.name.present ? data.name.value : this.name,
@@ -3016,6 +3115,7 @@ class GymPlan extends DataClass implements Insertable<GymPlan> {
   @override
   String toString() {
     return (StringBuffer('GymPlan(')
+          ..write('exerciseMarks: $exerciseMarks, ')
           ..write('day: $day, ')
           ..write('routineId: $routineId, ')
           ..write('name: $name, ')
@@ -3025,11 +3125,13 @@ class GymPlan extends DataClass implements Insertable<GymPlan> {
   }
 
   @override
-  int get hashCode => Object.hash(day, routineId, name, exercises);
+  int get hashCode =>
+      Object.hash(exerciseMarks, day, routineId, name, exercises);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is GymPlan &&
+          other.exerciseMarks == this.exerciseMarks &&
           other.day == this.day &&
           other.routineId == this.routineId &&
           other.name == this.name &&
@@ -3037,12 +3139,14 @@ class GymPlan extends DataClass implements Insertable<GymPlan> {
 }
 
 class GymPlansCompanion extends UpdateCompanion<GymPlan> {
+  final Value<String?> exerciseMarks;
   final Value<String> day;
   final Value<int> routineId;
   final Value<String> name;
   final Value<String> exercises;
   final Value<int> rowid;
   const GymPlansCompanion({
+    this.exerciseMarks = const Value.absent(),
     this.day = const Value.absent(),
     this.routineId = const Value.absent(),
     this.name = const Value.absent(),
@@ -3050,6 +3154,7 @@ class GymPlansCompanion extends UpdateCompanion<GymPlan> {
     this.rowid = const Value.absent(),
   });
   GymPlansCompanion.insert({
+    this.exerciseMarks = const Value.absent(),
     required String day,
     required int routineId,
     required String name,
@@ -3060,6 +3165,7 @@ class GymPlansCompanion extends UpdateCompanion<GymPlan> {
        name = Value(name),
        exercises = Value(exercises);
   static Insertable<GymPlan> custom({
+    Expression<String>? exerciseMarks,
     Expression<String>? day,
     Expression<int>? routineId,
     Expression<String>? name,
@@ -3067,6 +3173,7 @@ class GymPlansCompanion extends UpdateCompanion<GymPlan> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (exerciseMarks != null) 'exercise_marks': exerciseMarks,
       if (day != null) 'day': day,
       if (routineId != null) 'routine_id': routineId,
       if (name != null) 'name': name,
@@ -3076,6 +3183,7 @@ class GymPlansCompanion extends UpdateCompanion<GymPlan> {
   }
 
   GymPlansCompanion copyWith({
+    Value<String?>? exerciseMarks,
     Value<String>? day,
     Value<int>? routineId,
     Value<String>? name,
@@ -3083,6 +3191,7 @@ class GymPlansCompanion extends UpdateCompanion<GymPlan> {
     Value<int>? rowid,
   }) {
     return GymPlansCompanion(
+      exerciseMarks: exerciseMarks ?? this.exerciseMarks,
       day: day ?? this.day,
       routineId: routineId ?? this.routineId,
       name: name ?? this.name,
@@ -3094,6 +3203,9 @@ class GymPlansCompanion extends UpdateCompanion<GymPlan> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (exerciseMarks.present) {
+      map['exercise_marks'] = Variable<String>(exerciseMarks.value);
+    }
     if (day.present) {
       map['day'] = Variable<String>(day.value);
     }
@@ -3115,6 +3227,7 @@ class GymPlansCompanion extends UpdateCompanion<GymPlan> {
   @override
   String toString() {
     return (StringBuffer('GymPlansCompanion(')
+          ..write('exerciseMarks: $exerciseMarks, ')
           ..write('day: $day, ')
           ..write('routineId: $routineId, ')
           ..write('name: $name, ')
@@ -4171,6 +4284,7 @@ typedef $$TasksTableProcessedTableManager =
     >;
 typedef $$ProjectsTableCreateCompanionBuilder =
     ProjectsCompanion Function({
+      Value<bool?> archived,
       Value<bool> isPrivate,
       Value<String?> author,
       Value<String?> commitDays,
@@ -4184,6 +4298,7 @@ typedef $$ProjectsTableCreateCompanionBuilder =
     });
 typedef $$ProjectsTableUpdateCompanionBuilder =
     ProjectsCompanion Function({
+      Value<bool?> archived,
       Value<bool> isPrivate,
       Value<String?> author,
       Value<String?> commitDays,
@@ -4205,6 +4320,11 @@ class $$ProjectsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<bool> get isPrivate => $composableBuilder(
     column: $table.isPrivate,
     builder: (column) => ColumnFilters(column),
@@ -4260,6 +4380,11 @@ class $$ProjectsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isPrivate => $composableBuilder(
     column: $table.isPrivate,
     builder: (column) => ColumnOrderings(column),
@@ -4315,6 +4440,9 @@ class $$ProjectsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<bool> get archived =>
+      $composableBuilder(column: $table.archived, builder: (column) => column);
+
   GeneratedColumn<bool> get isPrivate =>
       $composableBuilder(column: $table.isPrivate, builder: (column) => column);
 
@@ -4373,6 +4501,7 @@ class $$ProjectsTableTableManager
               $$ProjectsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<bool?> archived = const Value.absent(),
                 Value<bool> isPrivate = const Value.absent(),
                 Value<String?> author = const Value.absent(),
                 Value<String?> commitDays = const Value.absent(),
@@ -4384,6 +4513,7 @@ class $$ProjectsTableTableManager
                 Value<DateTime> refreshed = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProjectsCompanion(
+                archived: archived,
                 isPrivate: isPrivate,
                 author: author,
                 commitDays: commitDays,
@@ -4397,6 +4527,7 @@ class $$ProjectsTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<bool?> archived = const Value.absent(),
                 Value<bool> isPrivate = const Value.absent(),
                 Value<String?> author = const Value.absent(),
                 Value<String?> commitDays = const Value.absent(),
@@ -4408,6 +4539,7 @@ class $$ProjectsTableTableManager
                 required DateTime refreshed,
                 Value<int> rowid = const Value.absent(),
               }) => ProjectsCompanion.insert(
+                archived: archived,
                 isPrivate: isPrivate,
                 author: author,
                 commitDays: commitDays,
@@ -5150,6 +5282,7 @@ typedef $$GymRoutinesTableProcessedTableManager =
     >;
 typedef $$GymPlansTableCreateCompanionBuilder =
     GymPlansCompanion Function({
+      Value<String?> exerciseMarks,
       required String day,
       required int routineId,
       required String name,
@@ -5158,6 +5291,7 @@ typedef $$GymPlansTableCreateCompanionBuilder =
     });
 typedef $$GymPlansTableUpdateCompanionBuilder =
     GymPlansCompanion Function({
+      Value<String?> exerciseMarks,
       Value<String> day,
       Value<int> routineId,
       Value<String> name,
@@ -5174,6 +5308,11 @@ class $$GymPlansTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get exerciseMarks => $composableBuilder(
+    column: $table.exerciseMarks,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get day => $composableBuilder(
     column: $table.day,
     builder: (column) => ColumnFilters(column),
@@ -5204,6 +5343,11 @@ class $$GymPlansTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get exerciseMarks => $composableBuilder(
+    column: $table.exerciseMarks,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get day => $composableBuilder(
     column: $table.day,
     builder: (column) => ColumnOrderings(column),
@@ -5234,6 +5378,11 @@ class $$GymPlansTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get exerciseMarks => $composableBuilder(
+    column: $table.exerciseMarks,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get day =>
       $composableBuilder(column: $table.day, builder: (column) => column);
 
@@ -5275,12 +5424,14 @@ class $$GymPlansTableTableManager
               $$GymPlansTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<String?> exerciseMarks = const Value.absent(),
                 Value<String> day = const Value.absent(),
                 Value<int> routineId = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String> exercises = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => GymPlansCompanion(
+                exerciseMarks: exerciseMarks,
                 day: day,
                 routineId: routineId,
                 name: name,
@@ -5289,12 +5440,14 @@ class $$GymPlansTableTableManager
               ),
           createCompanionCallback:
               ({
+                Value<String?> exerciseMarks = const Value.absent(),
                 required String day,
                 required int routineId,
                 required String name,
                 required String exercises,
                 Value<int> rowid = const Value.absent(),
               }) => GymPlansCompanion.insert(
+                exerciseMarks: exerciseMarks,
                 day: day,
                 routineId: routineId,
                 name: name,

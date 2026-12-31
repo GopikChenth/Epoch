@@ -7,6 +7,7 @@ part 'app_database.g.dart';
 
 // Keep each day's prescription intact when a routine is edited or removed.
 class GymPlans extends Table {
+  TextColumn get exerciseMarks => text().nullable()();
   TextColumn get day => text()();
   IntColumn get routineId => integer()();
   TextColumn get name => text()();
@@ -46,7 +47,7 @@ class GymSets extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -89,6 +90,12 @@ class AppDatabase extends _$AppDatabase {
       if (from < 12) await m.createTable(gymRoutines);
       if (from < 13) await m.createIndex(gymSetsDayIdx);
       if (from < 14) await m.createTable(gymPlans);
+      if (from >= 14 && from < 16) {
+        await m.addColumn(gymPlans, gymPlans.exerciseMarks);
+      }
+      if (from >= 6 && from < 15) {
+        await m.addColumn(projects, projects.archived);
+      }
     },
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');

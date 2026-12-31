@@ -18,6 +18,7 @@ class CodingLinks extends Table {
 }
 
 class Projects extends Table {
+  BoolColumn get archived => boolean().nullable()();
   BoolColumn get isPrivate => boolean().withDefault(const Constant(false))();
   TextColumn get author => text().nullable()();
   TextColumn get commitDays => text().nullable()();
