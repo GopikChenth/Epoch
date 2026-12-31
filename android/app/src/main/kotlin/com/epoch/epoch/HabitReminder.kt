@@ -17,13 +17,13 @@ class HabitReminder : BroadcastReceiver() {
                 Intent(context, HabitReminder::class.java).setAction(name)
                     .putExtra("id", id).putExtra("day", day),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        private const val CHANNEL = "habit_reminders"
+        const val CHANNEL = "habit_reminders"
         private fun prefs(context: Context) = context.getSharedPreferences(CHANNEL, Context.MODE_PRIVATE)
 
         fun enabled(context: Context): Boolean {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= 26) {
-                manager.createNotificationChannel(NotificationChannel(CHANNEL, "Habit reminders", NotificationManager.IMPORTANCE_DEFAULT))
+                manager.createNotificationChannel(NotificationChannel(CHANNEL, "Epoch reminders", NotificationManager.IMPORTANCE_DEFAULT))
                 if (manager.getNotificationChannel(CHANNEL).importance == NotificationManager.IMPORTANCE_NONE) return false
             }
             return Build.VERSION.SDK_INT < 24 || manager.areNotificationsEnabled()

@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import '../data/database/app_database.dart';
 
 class Reminders {
-  static Future<void> clearAll()=>_channel.invokeMethod<void>('clearAll');
+  static Future<void> clearAll() => _channel.invokeMethod<void>('clearAll');
   static void listen(void Function()? changed) {
     if (supported) {
       _channel.setMethodCallHandler(
@@ -17,6 +17,7 @@ class Reminders {
   }
 
   static Future<void> settings() => _channel.invokeMethod<void>('settings');
+  static Future<void> sound() => _channel.invokeMethod<void>('sound');
   static Future<void> task(int id, Task? task) async {
     if (!supported) return;
     await _channel.invokeMethod<void>('update', {

@@ -10,6 +10,18 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
+    private var quick: MethodChannel? = null
+    private fun takeShortcut(intent: android.content.Intent): String? {
+        val action = intent.action ?: return null
+        if (action !in setOf("epoch.task","epoch.habit","epoch.project","epoch.search")) return null
+        intent.action = null
+        return action
+    }
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        quick?.invokeMethod("open",null)
+    }
     private var pending: MethodChannel.Result? = null
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
@@ -22,10 +34,23 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        quick = MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"epoch/quick").also { channel ->
+            channel.setMethodCallHandler { _, result -> result.success(takeShortcut(intent)) }
+        }
         val reminders = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "epoch/reminders")
         HabitReminder.onChanged = { reminders.invokeMethod("changed", null) }
         reminders.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "sound" -> {
+                        HabitReminder.enabled(this)
+                        val target = if (Build.VERSION.SDK_INT >= 26)
+                            android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, HabitReminder.CHANNEL)
+                        else android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)
+                        startActivity(target)
+                        result.success(null)
+                    }
                     "settings" -> {
                         val intent = if (Build.VERSION.SDK_INT >= 26)
                             android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -67,6 +92,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
     }
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        quick = null
         HabitReminder.onChanged = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
