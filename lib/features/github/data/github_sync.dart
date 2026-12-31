@@ -12,6 +12,7 @@ import '../../today/presentation/today_view_model.dart';
 import 'github.dart';
 import 'github_auth.dart';
 import 'repository_catalog.dart';
+import '../../settings/scheduled_backups.dart';
 
 const vault = FlutterSecureStorage();
 const credentialsKey = 'github.credentials';
@@ -63,19 +64,23 @@ Future<({int synced, int failed})> importRepositories(
   };
   final queue = [
     for (final repo in repos.where(settings.accepts))
-      if (!missingOnly ||
-          !existing.containsKey((
-            repo.name,
-            settings.branches[repo.name] ?? repo.branch,
-          )))
-        (
-          repo: repo,
-          branch: settings.branches[repo.name] ?? repo.branch,
-          previous: existing[(
-            repo.name,
-            settings.branches[repo.name] ?? repo.branch,
-          )],
-        ),
+      if (existing[(repo.name, settings.branches[repo.name] ?? repo.branch)]
+              ?.archived !=
+          true)
+        if (!missingOnly ||
+            !existing.containsKey((
+              repo.name,
+              settings.branches[repo.name] ?? repo.branch,
+            )))
+          (
+            repo: repo,
+            branch: settings.branches[repo.name] ?? repo.branch,
+            previous:
+                existing[(
+                  repo.name,
+                  settings.branches[repo.name] ?? repo.branch,
+                )],
+          ),
   ];
   var synced = 0, failed = 0;
   Object? fatal;
@@ -185,6 +190,16 @@ Future<void> applyActivity(
   }
 }
 
+Future<void> setProjectArchived(
+  AppDatabase db,
+  Project p,
+  bool archived,
+) async {
+  await (db.update(db.projects)
+        ..where((r) => r.repo.equals(p.repo) & r.branch.equals(p.branch)))
+      .write(ProjectsCompanion(archived: Value(archived)));
+}
+
 Future<void> storeProject(
   AppDatabase db,
   Project project, {
@@ -211,6 +226,7 @@ Future<void> storeProject(
               (p) =>
                   p.repo.equals(previous.repo) &
                   p.branch.equals(previous.branch) &
+                  (p.archived.isNull() | p.archived.equals(false)) &
                   p.refreshed.equals(previous.refreshed) &
                   p.author.equalsNullable(previous.author),
             ))
@@ -245,6 +261,7 @@ Future<void> setSync(bool enable) async {
 @pragma('vm:entry-point')
 void githubWorker() {
   Workmanager().executeTask((task, _) async {
+    if (task == backupJob) return runScheduledBackup(background: true);
     if (task != job) return true;
     final path = await vault.read(key: job);
     if (path == null || !await File(path).exists()) return true;
@@ -287,7 +304,8 @@ void githubWorker() {
       const concurrency = 4;
       final eligible = [
         for (final p in saved)
-          if ((settings == null || settings.enabled(p.repo)) &&
+          if (p.archived != true &&
+              (settings == null || settings.enabled(p.repo)) &&
               (settings == null || !p.isPrivate || settings.private))
             p,
       ];
