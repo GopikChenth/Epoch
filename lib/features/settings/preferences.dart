@@ -8,6 +8,7 @@ import '../../shared/haptics.dart';
 enum Appearance { system, light, dark, amoled }
 
 final preferences = EpochPreferences();
+const backupJob = 'epoch.backups.daily';
 
 class _Signal extends ChangeNotifier {
   void fire() => notifyListeners();
@@ -25,6 +26,7 @@ class EpochPreferences extends ChangeNotifier {
   bool dynamicColors = false;
   bool lock = false;
   bool advancedGym = false;
+  bool dailyBackups = false;
 
   Future<void> setAdvancedGym(bool value) async {
     await _store.setBool('advancedGym', value);
@@ -34,8 +36,10 @@ class EpochPreferences extends ChangeNotifier {
       notifyListeners();
     }
   }
-  Future<void> load() async {
+
+  Future<void> load({bool background = false}) async {
     final data = await _store.getAll();
+    dailyBackups = data[backupJob] != null;
     mode = Appearance.values.byName(data['appearance'] as String? ?? 'system');
     accent = data['accent'] as int? ?? accent;
     dynamicColors = data['dynamic'] as bool? ?? false;
@@ -44,7 +48,7 @@ class EpochPreferences extends ChangeNotifier {
     );
     lock = data['lock'] as bool? ?? false;
     advancedGym = data['advancedGym'] as bool? ?? false;
-    if (lock) await _secure(true);
+    if (lock && !background) await _secure(true);
   }
 
   Future<void> _secure(bool value) async {
