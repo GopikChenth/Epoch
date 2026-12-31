@@ -1,0 +1,14 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="task" android:shortcutShortLabel="@string/quick_task" android:icon="@mipmap/ic_launcher">
+        <intent android:action="epoch.task" android:targetPackage="com.epoch.epoch" android:targetClass="com.epoch.epoch.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="habit" android:shortcutShortLabel="@string/quick_habit" android:icon="@mipmap/ic_launcher">
+        <intent android:action="epoch.habit" android:targetPackage="com.epoch.epoch" android:targetClass="com.epoch.epoch.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="project" android:shortcutShortLabel="@string/quick_project" android:icon="@mipmap/ic_launcher">
+        <intent android:action="epoch.project" android:targetPackage="com.epoch.epoch" android:targetClass="com.epoch.epoch.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="search" android:shortcutShortLabel="@string/quick_search" android:icon="@mipmap/ic_launcher">
+        <intent android:action="epoch.search" android:targetPackage="com.epoch.epoch" android:targetClass="com.epoch.epoch.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/services.dart';
+import 'global_search.dart';
 import 'package:expressive_ui_kit/expressive_ui_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,11 +41,83 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
   DateTime _today = calendarDay(DateTime.now());
   DateTime? _selected;
   Timer? _clock;
+  static const shortcuts = MethodChannel('epoch/quick');
+  Future<void> handleShortcut() async {
+    final action = await shortcuts.invokeMethod<String>('take');
+    if (action == null || !mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    switch (action) {
+      case 'epoch.search':
+        await openSearch(context, ref);
+      case 'epoch.habit':
+        quickAdd(1);
+      case 'epoch.task':
+        quickAdd(0);
+      case 'epoch.project':
+        quickAdd(2);
+    }
+  }
+
+  void quickAdd(int index) {
+    if (_editor != null || !_pages.hasClients) return;
+    AppHaptics.select();
+    _pages.jumpToPage(index);
+    setState(() {
+      _selected = null;
+      _editor = (
+        kind: index == 0
+            ? Kind.task
+            : index == 1
+            ? Kind.habit
+            : null,
+        day: _today,
+      );
+    });
+  }
+
+  Future<void> quickMenu() async {
+    AppHaptics.select();
+    final index = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < 3; i++)
+              ListTile(
+                leading: Icon(_destinations[i].icon),
+                title: Text(const ['Add task', 'Add habit', 'Add project'][i]),
+                onTap: () => Navigator.pop(ctx, i),
+              ),
+            ListTile(
+              leading: const Icon(Icons.search),
+              title: const Text('Search Epoch'),
+              onTap: () => Navigator.pop(ctx, 3),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (index == null || !mounted) return;
+    if (index == 3) {
+      await openSearch(context, ref);
+    } else {
+      quickAdd(index);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (Platform.isAndroid) {
+      shortcuts.setMethodCallHandler((_) => handleShortcut());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) handleShortcut();
+      });
+    }
     _scheduleMidnightTick();
   }
 
@@ -82,6 +156,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (Platform.isAndroid) shortcuts.setMethodCallHandler(null);
     _clock?.cancel();
     _pages.dispose();
     super.dispose();
@@ -129,237 +204,262 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     final colors = Theme.of(context).colorScheme;
     final desktop = usesSidebar(context);
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    return PopScope(
-      canPop: editor == null,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _editor != null) _closeEditor();
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
+          if (editor == null) openSearch(context, ref);
+        },
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () {
+          if (editor == null) quickMenu();
+        },
       },
-      child: Scaffold(
-        floatingActionButton: _page == 3
-            ? null
-            : FloatingActionButton(
-                tooltip: editor != null
-                    ? 'Close add window'
-                    : kind == null
-                    ? 'Add a project'
-                    : kind == Kind.task
-                    ? 'Add a task'
-                    : 'Add a habit',
-                elevation: 0,
-                hoverElevation: 0,
-                focusElevation: 0,
-                highlightElevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(editor == null ? 16 : 28),
-                ),
-                backgroundColor: editor == null
-                    ? colors.primary
-                    : colors.primaryContainer,
-                foregroundColor: editor == null
-                    ? colors.onPrimary
-                    : colors.onPrimaryContainer,
-                onPressed: () {
-                  AppHaptics.select();
-                  if (editor == null) {
-                    setState(() => _editor = (kind: kind, day: day));
-                  } else {
-                    _closeEditor();
-                  }
-                },
-                child: AnimatedRotation(
-                  turns: editor == null ? 0 : .125,
-                  duration: reducedMotion
-                      ? Duration.zero
-                      : motion.fastSpatial.approximateDuration,
-                  curve: motion.fastSpatial.curve,
-                  child: const Icon(Icons.add),
-                ),
-              ),
-        body: _layout(
-          desktop,
-          wide,
-          LayoutBuilder(
-            builder: (context, contentBounds) {
-              final sharedOverview =
-                  desktop &&
-                  (_page == 0 || _page == 1) &&
-                  contentBounds.maxWidth >= 760;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: RepaintBoundary(
-                          child: ExcludeFocus(
-                            excluding: editor != null,
-                            child: ExcludeSemantics(
-                              excluding: editor != null,
-                              child: PageView(
-                                controller: _pages,
-                                onPageChanged: (index) {
-                                  if (index != _page &&
-                                      (_destination == null ||
-                                          _destination == index)) {
-                                    AppHaptics.select();
-                                  }
-                                  if (_destination == index) {
-                                    _destination = null;
-                                  }
-                                  setState(() => _page = index);
-                                },
-                                children: [
-                                  TasksScreen(
-                                    day: day,
-                                    today: _today,
-                                    onSelect: _selectDate,
-                                    showOverview: !sharedOverview,
-                                  ),
-                                  HabitsScreen(
-                                    day: day,
-                                    today: _today,
-                                    onSelect: _selectDate,
-                                    showOverview: !sharedOverview,
-                                  ),
-                                  GitHubScreen(today: _today),
-                                  const SettingsScreen(),
-                                ],
-                              ),
-                            ),
+      child: Focus(
+        autofocus: true,
+        child: PopScope(
+          canPop: editor == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _editor != null) _closeEditor();
+          },
+          child: Scaffold(
+            floatingActionButton: _page == 3
+                ? null
+                : GestureDetector(
+                    onLongPress: editor == null ? quickMenu : null,
+                    child: TooltipTheme(
+                      data: const TooltipThemeData(
+                        triggerMode: TooltipTriggerMode.manual,
+                      ),
+                      child: FloatingActionButton(
+                        tooltip: editor != null
+                            ? 'Close add window'
+                            : kind == null
+                            ? 'Add a project'
+                            : kind == Kind.task
+                            ? 'Add a task'
+                            : 'Add a habit',
+                        elevation: 0,
+                        hoverElevation: 0,
+                        focusElevation: 0,
+                        highlightElevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            editor == null ? 16 : 28,
                           ),
                         ),
+                        backgroundColor: editor == null
+                            ? colors.primary
+                            : colors.primaryContainer,
+                        foregroundColor: editor == null
+                            ? colors.onPrimary
+                            : colors.onPrimaryContainer,
+                        onPressed: () {
+                          AppHaptics.select();
+                          if (editor == null) {
+                            setState(() => _editor = (kind: kind, day: day));
+                          } else {
+                            _closeEditor();
+                          }
+                        },
+                        child: AnimatedRotation(
+                          turns: editor == null ? 0 : .125,
+                          duration: reducedMotion
+                              ? Duration.zero
+                              : motion.fastSpatial.approximateDuration,
+                          curve: motion.fastSpatial.curve,
+                          child: const Icon(Icons.add),
+                        ),
                       ),
-                      if (sharedOverview)
-                        SizedBox(
-                          width: (contentBounds.maxWidth * .40).clamp(
-                            340.0,
-                            460.0,
-                          ),
-                          child: RepaintBoundary(
-                            child: SafeArea(
-                              child: Padding(
-                                padding: const EdgeInsets.only(bottom: 80),
-                                child: _page == 0
-                                    ? TaskOverview(
+                    ),
+                  ),
+            body: _layout(
+              desktop,
+              wide,
+              LayoutBuilder(
+                builder: (context, contentBounds) {
+                  final sharedOverview =
+                      desktop &&
+                      (_page == 0 || _page == 1) &&
+                      contentBounds.maxWidth >= 760;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: RepaintBoundary(
+                              child: ExcludeFocus(
+                                excluding: editor != null,
+                                child: ExcludeSemantics(
+                                  excluding: editor != null,
+                                  child: PageView(
+                                    controller: _pages,
+                                    onPageChanged: (index) {
+                                      if (index != _page &&
+                                          (_destination == null ||
+                                              _destination == index)) {
+                                        AppHaptics.select();
+                                      }
+                                      if (_destination == index) {
+                                        _destination = null;
+                                      }
+                                      setState(() => _page = index);
+                                    },
+                                    children: [
+                                      TasksScreen(
                                         day: day,
                                         today: _today,
                                         onSelect: _selectDate,
-                                      )
-                                    : HabitOverview(
-                                        _today,
-                                        key: ValueKey(_today),
+                                        showOverview: !sharedOverview,
                                       ),
+                                      HabitsScreen(
+                                        day: day,
+                                        today: _today,
+                                        onSelect: _selectDate,
+                                        showOverview: !sharedOverview,
+                                      ),
+                                      GitHubScreen(today: _today),
+                                      const SettingsScreen(),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
+                          if (sharedOverview)
+                            SizedBox(
+                              width: (contentBounds.maxWidth * .40).clamp(
+                                340.0,
+                                460.0,
+                              ),
+                              child: RepaintBoundary(
+                                child: SafeArea(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 80),
+                                    child: _page == 0
+                                        ? TaskOverview(
+                                            day: day,
+                                            today: _today,
+                                            onSelect: _selectDate,
+                                          )
+                                        : HabitOverview(
+                                            _today,
+                                            key: ValueKey(_today),
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (editor != null)
+                        ModalBarrier(
+                          color: colors.scrim.withValues(alpha: .25),
+                          dismissible: true,
+                          semanticsLabel: 'Close add window',
+                          onDismiss: _closeEditor,
+                        ),
+                      IgnorePointer(
+                        ignoring: editor == null,
+                        child: ExcludeSemantics(
+                          excluding: editor == null,
+                          child: AnimatedSwitcher(
+                            duration: reducedMotion ? Duration.zero : duration,
+                            transitionBuilder: (child, animation) {
+                              final fade = Interval(
+                                0,
+                                (effects.approximateDuration.inMicroseconds /
+                                        duration.inMicroseconds)
+                                    .clamp(0.0, 1.0),
+                                curve: effects.curve,
+                              );
+                              final expansion = spatial.curve;
+                              return AnimatedBuilder(
+                                animation: animation,
+                                child: child,
+                                builder: (context, child) {
+                                  final closing =
+                                      animation.status ==
+                                      AnimationStatus.reverse;
+                                  final elapsed = closing
+                                      ? 1 - animation.value
+                                      : animation.value;
+                                  final scale = closing
+                                      ? 1 - expansion.transform(elapsed)
+                                      : expansion.transform(elapsed);
+                                  final opacity = closing
+                                      ? 1 - fade.transform(elapsed)
+                                      : fade.transform(elapsed);
+                                  // Anchor the editor at the center of the standard 56dp FAB.
+                                  const center =
+                                      kFloatingActionButtonMargin + 28;
+                                  final rtl =
+                                      Directionality.of(context) ==
+                                      TextDirection.rtl;
+                                  return Opacity(
+                                    opacity: opacity.clamp(0.0, 1.0),
+                                    child: Transform.scale(
+                                      alignment: AlignmentDirectional.bottomEnd,
+                                      origin: Offset(
+                                        rtl ? center : -center,
+                                        -center,
+                                      ),
+                                      scale: scale.clamp(0.0, double.infinity),
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                            child: editor == null
+                                ? null
+                                : MediaQuery.removeViewInsets(
+                                    context: context,
+                                    removeBottom: true,
+                                    child: editor.kind == null
+                                        ? ProjectEditor(onClose: _closeEditor)
+                                        : ItemEditor(
+                                            kind: editor.kind!,
+                                            day: editor.day,
+                                            onCancel: _closeEditor,
+                                            onSubmit: (draft) async {
+                                              if (_editor == null) return;
+                                              final planner = ref.read(
+                                                plannerProvider,
+                                              );
+                                              _closeEditor();
+                                              await saveItemDraft(
+                                                context,
+                                                planner: planner,
+                                                kind: editor.kind!,
+                                                day: editor.day,
+                                                draft: draft,
+                                              );
+                                            },
+                                          ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            bottomNavigationBar: desktop
+                ? null
+                : NavigationBar(
+                    selectedIndex: _page,
+                    onDestinationSelected: _openPage,
+                    destinations: [
+                      for (final item in _destinations)
+                        NavigationDestination(
+                          icon: Icon(item.icon),
+                          label: item.label,
                         ),
                     ],
                   ),
-                  if (editor != null)
-                    ModalBarrier(
-                      color: colors.scrim.withValues(alpha: .25),
-                      dismissible: true,
-                      semanticsLabel: 'Close add window',
-                      onDismiss: _closeEditor,
-                    ),
-                  IgnorePointer(
-                    ignoring: editor == null,
-                    child: ExcludeSemantics(
-                      excluding: editor == null,
-                      child: AnimatedSwitcher(
-                        duration: reducedMotion ? Duration.zero : duration,
-                        transitionBuilder: (child, animation) {
-                          final fade = Interval(
-                            0,
-                            (effects.approximateDuration.inMicroseconds /
-                                    duration.inMicroseconds)
-                                .clamp(0.0, 1.0),
-                            curve: effects.curve,
-                          );
-                          final expansion = spatial.curve;
-                          return AnimatedBuilder(
-                            animation: animation,
-                            child: child,
-                            builder: (context, child) {
-                              final closing =
-                                  animation.status == AnimationStatus.reverse;
-                              final elapsed = closing
-                                  ? 1 - animation.value
-                                  : animation.value;
-                              final scale = closing
-                                  ? 1 - expansion.transform(elapsed)
-                                  : expansion.transform(elapsed);
-                              final opacity = closing
-                                  ? 1 - fade.transform(elapsed)
-                                  : fade.transform(elapsed);
-                              // Anchor the editor at the center of the standard 56dp FAB.
-                              const center = kFloatingActionButtonMargin + 28;
-                              final rtl =
-                                  Directionality.of(context) ==
-                                  TextDirection.rtl;
-                              return Opacity(
-                                opacity: opacity.clamp(0.0, 1.0),
-                                child: Transform.scale(
-                                  alignment: AlignmentDirectional.bottomEnd,
-                                  origin: Offset(
-                                    rtl ? center : -center,
-                                    -center,
-                                  ),
-                                  scale: scale.clamp(0.0, double.infinity),
-                                  child: child,
-                                ),
-                              );
-                            },
-                          );
-                        },
-                        child: editor == null
-                            ? null
-                            : MediaQuery.removeViewInsets(
-                                context: context,
-                                removeBottom: true,
-                                child: editor.kind == null
-                                    ? ProjectEditor(onClose: _closeEditor)
-                                    : ItemEditor(
-                                        kind: editor.kind!,
-                                        day: editor.day,
-                                        onCancel: _closeEditor,
-                                        onSubmit: (draft) async {
-                                          if (_editor == null) return;
-                                          final planner = ref.read(
-                                            plannerProvider,
-                                          );
-                                          _closeEditor();
-                                          await saveItemDraft(
-                                            context,
-                                            planner: planner,
-                                            kind: editor.kind!,
-                                            day: editor.day,
-                                            draft: draft,
-                                          );
-                                        },
-                                      ),
-                              ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
           ),
         ),
-        bottomNavigationBar: desktop
-            ? null
-            : NavigationBar(
-                selectedIndex: _page,
-                onDestinationSelected: _openPage,
-                destinations: [
-                  for (final item in _destinations)
-                    NavigationDestination(
-                      icon: Icon(item.icon),
-                      label: item.label,
-                    ),
-                ],
-              ),
       ),
     );
   }
