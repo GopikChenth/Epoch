@@ -267,76 +267,98 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        habit ? 'Habits' : 'Tasks',
-                                        style: theme.textTheme.displayLarge!
-                                            .copyWith(
-                                              fontWeight: FontWeight.w600,
-                                              letterSpacing: -2,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        dates.formatFullDate(day),
-                                        style: theme.textTheme.bodyLarge!
-                                            .copyWith(
-                                              color: colors.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
+                            if (!desktop && !habit) ...[
+                              Text(
+                                'Tasks',
+                                style: theme.textTheme.displayLarge!.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -2,
                                 ),
-                                if (total > 0)
-                                  Semantics(
-                                    label: '$done of $total complete',
-                                    child: Stack(
-                                      alignment: Alignment.center,
+                              ),
+                              const SizedBox(height: 16),
+                              TaskDaySummary(
+                                standalone: true,
+                                day: day,
+                                today: today,
+                                tasks: plan,
+                                retry: () =>
+                                    ref.invalidate(tasksForDayProvider(day)),
+                                onSelect: (date) {
+                                  AppHaptics.select();
+                                  select(date);
+                                },
+                              ),
+                            ] else
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        RepaintBoundary(
-                                          child: TweenAnimationBuilder<double>(
-                                            duration:
-                                                MediaQuery.disableAnimationsOf(
-                                                  context,
-                                                )
-                                                ? Duration.zero
-                                                : const Duration(
-                                                    milliseconds: 450,
-                                                  ),
-                                            curve: Curves.easeOutCubic,
-                                            tween: Tween(end: done / total),
-                                            builder: (_, value, _) => TickerMode(
-                                              enabled: false,
-                                              child:
-                                                  MECircularProgressIndicator(
-                                                    value: value,
-                                                    size: 88,
-                                                    waves: 8,
-                                                    amplitude: 1.4,
-                                                    strokeWidth: 6,
-                                                  ),
-                                            ),
-                                          ),
-                                        ),
                                         Text(
-                                          '$done/$total',
-                                          style: theme.textTheme.titleLarge!
+                                          habit ? 'Habits' : 'Tasks',
+                                          style: theme.textTheme.displayLarge!
                                               .copyWith(
-                                                color: colors.primary,
-                                                fontWeight: FontWeight.bold,
+                                                fontWeight: FontWeight.w600,
+                                                letterSpacing: -2,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          dates.formatFullDate(day),
+                                          style: theme.textTheme.bodyLarge!
+                                              .copyWith(
+                                                color: colors.onSurfaceVariant,
                                               ),
                                         ),
                                       ],
                                     ),
                                   ),
-                              ],
-                            ),
+                                  if (total > 0)
+                                    Semantics(
+                                      label: '$done of $total complete',
+                                      child: Stack(
+                                        alignment: Alignment.center,
+                                        children: [
+                                          RepaintBoundary(
+                                            child: TweenAnimationBuilder<double>(
+                                              duration:
+                                                  MediaQuery.disableAnimationsOf(
+                                                    context,
+                                                  )
+                                                  ? Duration.zero
+                                                  : const Duration(
+                                                      milliseconds: 450,
+                                                    ),
+                                              curve: Curves.easeOutCubic,
+                                              tween: Tween(end: done / total),
+                                              builder: (_, value, _) => TickerMode(
+                                                enabled: false,
+                                                child:
+                                                    MECircularProgressIndicator(
+                                                      value: value,
+                                                      size: 88,
+                                                      waves: 8,
+                                                      amplitude: 1.4,
+                                                      strokeWidth: 6,
+                                                    ),
+                                              ),
+                                            ),
+                                          ),
+                                          Text(
+                                            '$done/$total',
+                                            style: theme.textTheme.titleLarge!
+                                                .copyWith(
+                                                  color: colors.primary,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
                             if (widget.headerCard != null) ...[
                               const SizedBox(height: 24),
                               widget.headerCard!,

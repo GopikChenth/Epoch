@@ -453,7 +453,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tasks'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Next day'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 1 completed'), findsOneWidget);
+      expect(find.text('Review agenda'), findsOneWidget);
+      await tester.tap(find.byTooltip('Previous day'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Task overview'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 0 completed'), findsOneWidget);
+      expect(find.text('No pending reminders'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next day'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tomorrow'), findsOneWidget);
+      expect(find.text('10:00 AM'), findsOneWidget);
+      await tester.tap(find.byTooltip('Previous day'));
       await tester.pumpAndSettle();
       expect(find.text('0 of 0 completed'), findsOneWidget);
       tester
