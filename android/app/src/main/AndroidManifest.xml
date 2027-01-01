@@ -8,6 +8,64 @@
         android:label="Epoch"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <receiver android:name=".widgets.HabitsShort" android:label="@string/epoch_habits_short" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/epoch_habits_short" />
+        </receiver>
+        <receiver android:name=".widgets.HabitsSquare" android:label="@string/epoch_habits_square" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/epoch_habits_square" />
+        </receiver>
+        <receiver android:name=".widgets.TasksShort" android:label="@string/epoch_tasks_short" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/epoch_tasks_short" />
+        </receiver>
+        <receiver android:name=".widgets.TasksSquare" android:label="@string/epoch_tasks_square" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/epoch_tasks_square" />
+        </receiver>
+        <receiver android:name=".widgets.GitHubShort" android:label="@string/epoch_github_short" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/epoch_github_short" />
+        </receiver>
+        <receiver android:name=".widgets.GitHubSquare" android:label="@string/epoch_github_square" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/epoch_github_square" />
+        </receiver>
+        <receiver android:name=".widgets.GymShort" android:label="@string/epoch_gym_short" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/epoch_gym_short" />
+        </receiver>
+        <receiver android:name=".widgets.GymSquare" android:label="@string/epoch_gym_square" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/epoch_gym_square" />
+        </receiver>
+        <service android:name=".widgets.WidgetRows" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
+        <receiver android:name=".widgets.WidgetEvents" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".HabitReminder" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

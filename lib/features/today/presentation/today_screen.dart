@@ -11,6 +11,8 @@ import '../../../shared/haptics.dart';
 import '../../analytics/presentation/analytics_sheet.dart';
 import '../../habits/presentation/habits_screen.dart';
 import '../../tasks/presentation/tasks_screen.dart';
+import '../../gym/gym_screen.dart';
+import '../../settings/preferences.dart';
 import '../../tasks/presentation/task_overview.dart';
 import '../../github/presentation/github_screen.dart';
 import '../../settings/settings_screen.dart';
@@ -46,6 +48,29 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     final action = await shortcuts.invokeMethod<String>('take');
     if (action == null || !mounted) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (action == 'epoch.tasks' ||
+        action == 'epoch.habits' ||
+        action == 'epoch.github' ||
+        action == 'epoch.gym') {
+      _syncToday();
+      if (action == 'epoch.tasks') _selectTaskDay(_today);
+      _openPage(switch (action) {
+        'epoch.tasks' => 0,
+        'epoch.github' => 2,
+        'epoch.gym' when !preferences.advancedGym => 3,
+        _ => 1,
+      });
+      if (action == 'epoch.gym' &&
+          preferences.advancedGym &&
+          !preferences.lock) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => GymScreen(day: _today, today: _today),
+          ),
+        );
+      }
+      return;
+    }
     switch (action) {
       case 'epoch.search':
         await openSearch(context, ref);
@@ -149,7 +174,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     if (state == AppLifecycleState.resumed) {
       if (Platform.isAndroid) {
         final db = ref.read(databaseProvider);
-        db.markTablesUpdated({db.projects, db.habitLogs, db.codingLinks});
+        db.markTablesUpdated({
+          db.projects,
+          db.habitLogs,
+          db.codingLinks,
+          db.tasks,
+          db.gymPlans,
+        });
       }
       _syncToday();
       _scheduleMidnightTick();

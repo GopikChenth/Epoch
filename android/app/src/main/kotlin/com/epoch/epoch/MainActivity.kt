@@ -8,12 +8,15 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.epoch.epoch.widgets.Widgets
+import com.epoch.epoch.widgets.prefs
 
 class MainActivity : FlutterFragmentActivity() {
     private var quick: MethodChannel? = null
     private fun takeShortcut(intent: android.content.Intent): String? {
         val action = intent.action ?: return null
-        if (action !in setOf("epoch.task","epoch.habit","epoch.project","epoch.search")) return null
+        if (action !in setOf("epoch.task","epoch.habit","epoch.project","epoch.search",
+                "epoch.tasks","epoch.habits","epoch.github","epoch.gym")) return null
         intent.action = null
         return action
     }
@@ -34,6 +37,30 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "epoch/widgets")
+            .setMethodCallHandler { call, result ->
+                val editor = prefs(this).edit()
+                when (call.method) {
+                    "preferences" -> {
+                        editor.putBoolean("locked", call.argument<Boolean>("locked") ?: true)
+                            .putBoolean("gym", call.argument<Boolean>("gym") ?: false)
+                            .putString("mode", call.argument<String>("mode"))
+                            .putBoolean("dynamic", call.argument<Boolean>("dynamic") ?: true)
+                        for (key in listOf("light", "dark")) {
+                            call.argument<Number>(key)?.let { editor.putInt(key, it.toInt()) }
+                        }
+                    }
+                    "calendar" -> {
+                        editor.putString("levels", call.argument<String>("levels"))
+                            .putBoolean("branches", call.argument<Boolean>("branches") ?: false)
+                    }
+                    "refresh" -> Unit
+                    else -> { result.notImplemented(); return@setMethodCallHandler }
+                }
+                editor.apply()
+                Widgets.refresh(this)
+                result.success(null)
+            }
         quick = MethodChannel(flutterEngine.dartExecutor.binaryMessenger,"epoch/quick").also { channel ->
             channel.setMethodCallHandler { _, result -> result.success(takeShortcut(intent)) }
         }

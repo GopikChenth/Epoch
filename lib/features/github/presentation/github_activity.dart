@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/database/app_database.dart';
 import '../../../shared/skeleton.dart';
+import '../../../platform/home_widgets.dart';
 import '../../today/presentation/today_view_model.dart';
 import '../data/github_sync.dart';
 import '../data/contribution_calendar.dart';
@@ -54,6 +55,9 @@ class _ActivityState extends ConsumerState<ActivityOverview> {
     _cachedLogin = login;
     _cachedToday = today;
     _cachedCalendar = calendar;
+    if (calendar != null) {
+      HomeWidgets.calendar(calendar.levels, branches: branches);
+    }
     _cachedItems = login == null ? widget.items : null;
     final counts = calendar?.counts ?? <DateTime, int>{};
     if (login == null) {

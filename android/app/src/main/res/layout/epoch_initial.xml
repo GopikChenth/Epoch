@@ -1,0 +1,5 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/locked_label"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/epoch_surface" android:gravity="center"
+    android:textColor="#382955" android:text="Epoch" android:textStyle="bold" />

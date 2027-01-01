@@ -24,9 +24,16 @@ class EpochPreferences extends ChangeNotifier {
   Appearance mode = Appearance.system;
   int accent = 0xff6750a4;
   bool dynamicColors = false;
+  bool widgetWallpaper = true;
   bool lock = false;
   bool advancedGym = false;
   bool dailyBackups = false;
+
+  Future<void> setWidgetWallpaper(bool value) async {
+    await _store.setBool('widgetWallpaper', value);
+    widgetWallpaper = value;
+    notifyListeners();
+  }
 
   Future<void> setAdvancedGym(bool value) async {
     await _store.setBool('advancedGym', value);
@@ -43,6 +50,7 @@ class EpochPreferences extends ChangeNotifier {
     mode = Appearance.values.byName(data['appearance'] as String? ?? 'system');
     accent = data['accent'] as int? ?? accent;
     dynamicColors = data['dynamic'] as bool? ?? false;
+    widgetWallpaper = data['widgetWallpaper'] as bool? ?? true;
     AppHaptics.level = HapticLevel.values.byName(
       data['feedback'] as String? ?? 'standard',
     );

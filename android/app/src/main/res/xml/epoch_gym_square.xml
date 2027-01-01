@@ -1,0 +1,12 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="80dp"
+    android:minHeight="80dp"
+    android:minResizeWidth="48dp"
+    android:minResizeHeight="12dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="none"
+    android:initialLayout="@layout/epoch_initial"
+    android:previewLayout="@layout/epoch_gym_square"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

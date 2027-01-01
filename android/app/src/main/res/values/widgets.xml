@@ -1,0 +1,18 @@
+<resources>
+    <string name="epoch_habits_short">Daily progress · 2×1</string>
+    <string name="epoch_habits_square">Habit checklist · 2×2</string>
+    <string name="epoch_tasks_short">Next task · 2×1</string>
+    <string name="epoch_tasks_square">Tasks and reminders · 2×2</string>
+    <string name="epoch_github_short">Coding streak · 2×1</string>
+    <string name="epoch_github_square">Contribution heatmap · 2×2</string>
+    <string name="epoch_gym_short">Workout progress · 2×1</string>
+    <string name="epoch_gym_square">Exercise checklist · 2×2</string>
+    <style name="EpochPreview">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">#382955</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:paddingVertical">4dp</item>
+    </style>
+</resources>

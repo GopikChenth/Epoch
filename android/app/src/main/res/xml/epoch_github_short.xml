@@ -1,0 +1,12 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="80dp"
+    android:minHeight="24dp"
+    android:minResizeWidth="48dp"
+    android:minResizeHeight="12dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:resizeMode="none"
+    android:initialLayout="@layout/epoch_initial"
+    android:previewLayout="@layout/epoch_github_short"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/database/app_database.dart';
 import '../../../platform/storage.dart';
+import '../../../platform/home_widgets.dart';
 import '../../../platform/reminders.dart';
 import '../data/local_planner.dart';
 import '../domain/plan.dart';
@@ -14,7 +15,10 @@ final databaseProvider = Provider<AppDatabase>((ref) {
     ),
   );
   ref.onDispose(db.close);
-  Reminders.listen(() => db.markTablesUpdated({db.habitLogs}));
+  ref.onDispose(HomeWidgets.observe(db));
+  Reminders.listen(
+    () => db.markTablesUpdated({db.habitLogs, db.tasks, db.gymPlans}),
+  );
   ref.onDispose(() => Reminders.listen(null));
   return db;
 });

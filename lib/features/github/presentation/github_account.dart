@@ -11,6 +11,7 @@ import '../data/github.dart';
 import '../data/github_auth.dart';
 import '../data/github_sync.dart';
 import '../data/contribution_calendar.dart';
+import '../../../platform/home_widgets.dart';
 
 class GitHubAccount extends ConsumerStatefulWidget {
   const GitHubAccount({super.key});
@@ -157,6 +158,7 @@ class _AccountState extends ConsumerState<GitHubAccount> {
         value: settings.encode(),
       );
       await vault.write(key: 'github.login', value: result.login);
+      HomeWidgets.calendar(null);
       if (!mounted) return;
       ref.invalidate(loginProvider);
       setState(() => code = null);
@@ -167,6 +169,7 @@ class _AccountState extends ConsumerState<GitHubAccount> {
   }
 
   Future<void> disconnect() async {
+    HomeWidgets.calendar(null);
     if (Platform.isAndroid) await setSync(false);
     final keysToDelete = (await vault.readAll()).keys.where(
       (key) =>

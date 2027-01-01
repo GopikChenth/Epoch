@@ -157,6 +157,7 @@ class HabitReminder : BroadcastReceiver() {
             }
             if (intent.action=="done" || intent.action=="increment") {
                 android.os.Handler(context.mainLooper).post { onChanged?.invoke() }
+                com.epoch.epoch.widgets.Widgets.refresh(context)
                 if (target==null || amount>=target!!) {
                     manager.cancel(id)
                     return

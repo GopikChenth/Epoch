@@ -345,6 +345,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ]),
                 const SizedBox(height: 20),
+                if (Platform.isAndroid) ...[
+                  group('Home screen widgets', [
+                    SwitchListTile(
+                      secondary: const Icon(Icons.widgets_outlined),
+                      title: const Text('Use wallpaper colors'),
+                      subtitle: const Text(
+                        'Turn off to use your Epoch accent.',
+                      ),
+                      value: preferences.widgetWallpaper,
+                      onChanged: preferences.setWidgetWallpaper,
+                    ),
+                    ListTile(
+                      title: const Text('Add a widget'),
+                      subtitle: Text(
+                        preferences.lock
+                            ? 'App lock hides widget content. Open Epoch to see your data.'
+                            : 'Hold an empty spot on your home screen, tap Widgets, then choose Epoch. Choose a 2×1 summary or a 2×2 list or heatmap.',
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 20),
+                ],
                 if (Platform.isWindows) ...[
                   group('Windows', const [WindowsStartupTile()]),
                   const SizedBox(height: 20),
