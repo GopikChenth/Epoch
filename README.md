@@ -10,6 +10,21 @@ The UI uses Material 3 with expressive_ui_kit, a violet seed color and system li
 
 Run `flutter pub get`, then `flutter run -d windows` or choose an Android device with `flutter devices` and `flutter run -d <device-id>`. Windows compilation requires Visual Studio's Desktop development with C++ workload.
 
+## Android home screen widgets
+
+Open Epoch once after updating. Hold an empty space on the home screen, choose **Widgets**, then find **Epoch**. Each widget has a compact and a square version. The launcher determines the final cell dimensions.
+
+| Widget | 2×1 | 2×2 |
+| --- | --- | --- |
+| Habits | Daily completion ring | Scroll through today's scheduled habits. Tap to toggle a check or add one unit toward a goal. |
+| Tasks | Tap the next task to finish it, or use **+** to add one | Scroll through today's tasks and reminder times. Tap a task to mark or unmark it. |
+| GitHub | Streak and seven days of activity | Streak and ten weeks of activity, with Sunday at the top |
+| Gym | Routine and progress ring | Tap each exercise to change its completion. Enable advanced gym tracking first. |
+
+Open GitHub in Epoch to refresh the widget's saved profile or branch heatmap. Without a saved calendar it shows activity across tracked, unarchived branches. Widget actions use the phone's local day. If a widget is still showing yesterday, the first tap refreshes it without saving a check-in.
+
+**Settings → Home screen widgets** switches between wallpaper and app accent colors. App lock hides content and disables check-ins on the home screen. Open Epoch to authenticate and make changes.
+
 ## Everyday controls
 
 - Tap the magnifier or press **Ctrl+K** to search local tasks, habits, workouts, and projects, including archived branches.
